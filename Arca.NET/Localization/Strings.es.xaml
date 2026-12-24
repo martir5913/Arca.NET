@@ -222,6 +222,39 @@
     <system:String x:Key="Btn_Browse">📁 Examinar...</system:String>
     <system:String x:Key="Btn_SaveSettings">💾 Guardar Ajustes</system:String>
 
+    <!-- Settings Tabs & Non-Invasive Help Tooltips -->
+    <system:String x:Key="Settings_Tab_General">⚙️ General</system:String>
+    <system:String x:Key="Settings_Tab_Security">🔐 Seguridad e IPC</system:String>
+    <system:String x:Key="Settings_Tab_Service">🚀 Servicio (24/7)</system:String>
+    <system:String x:Key="Settings_Tab_Backups">📦 Respaldos</system:String>
+
+    <system:String x:Key="Help_AllowIisPipe">Otorga permiso de lectura/escritura en el Named Pipe al grupo estándar IIS_IUSRS (S-1-5-32-568), permitiendo que sitios web en IIS con ApplicationPoolIdentity consulten secretos sin exponer el pipe a Everyone.</system:String>
+    <system:String x:Key="Help_AdditionalAccounts">Agrega cuentas o grupos de Windows adicionales que necesiten conectarse al pipe (por ejemplo NT AUTHORITY\NETWORK SERVICE, cuentas de dominio de servicios o microservicios). Al guardar, el servidor IPC se recarga en caliente.</system:String>
+    <system:String x:Key="Help_SingleServerInstance">Usa un Mutex global por máquina (Global\ArcaNET_Server) para evitar que dos usuarios en sesiones RDP distintas levanten dos servidores de secretos simultáneos en el mismo servidor.</system:String>
+    <system:String x:Key="Help_ClipboardClear">Limpia automáticamente el portapapeles tras el tiempo configurado (solo si sigue conteniendo el secreto copiado) y excluye los secretos del Historial del Portapapeles de Windows (Win+V).</system:String>
+    <system:String x:Key="Help_AuditRetention">Elimina automáticamente archivos de auditoría diarios (Logs/audit-*.json) más antiguos que el período seleccionado al iniciar Arca.NET.</system:String>
+    <system:String x:Key="Help_AutoBackup">Crea instantáneas cifradas rotativas (vault.vlt y vault.keys) de manera automática en segundo plano y al guardar cambios.</system:String>
+    <system:String x:Key="Help_AllowedWindowsUsers">Opcional: vincula esta API Key a identidades reales de Windows o Application Pools de IIS (ej. IIS APPPOOL\PortalPagos). Incluso si alguien obtiene la API Key, solo esa cuenta podrá usarla.</system:String>
+    <system:String x:Key="Help_Service247">Arca.Service corre como Servicio de Windows en Sesión 0 sobre el pipe 'arca-vault-service'. Permite que apps web IIS, microservicios y apps de escritorio consulten secretos 24/7 sin tener la ventana de Arca.NET abierta ni sesión RDP iniciada.</system:String>
+    <system:String x:Key="Help_AutoUnseal">Sella la clave maestra en un archivo vault.unseal cifrado con Windows DPAPI atado exclusivamente a esta máquina y al salt del baúl. Permite que Arca.Service desbloquee automáticamente el baúl al reiniciar el servidor. Si alguien copia los archivos a otra máquina, no podrá descifrarlos.</system:String>
+
+    <!-- Windows Service (24/7) Panel -->
+    <system:String x:Key="Service_Section_Title">🚀 Servicio de Windows 24/7 (ArcaVaultService)</system:String>
+    <system:String x:Key="Service_Section_Desc">Ejecuta el servidor de secretos en segundo plano (Sesión 0) para que IIS, microservicios y apps puedan consultar secretos incluso con la aplicación cerrada o tras reiniciar el servidor.</system:String>
+    <system:String x:Key="Service_Status_Label">Estado del Servicio:</system:String>
+    <system:String x:Key="Service_Status_Running">🟢 Activo (Sirviendo en arca-vault-service)</system:String>
+    <system:String x:Key="Service_Status_Stopped">🟡 Instalado pero detenido</system:String>
+    <system:String x:Key="Service_Status_NotInstalled">⚪ No instalado (Usando servidor embebido WPF)</system:String>
+    <system:String x:Key="Service_Btn_Check">🔄 Verificar</system:String>
+    <system:String x:Key="Service_AutoUnseal_Title">🔓 Desbloqueo Automático DPAPI (Auto-Unseal)</system:String>
+    <system:String x:Key="Service_AutoUnseal_Enabled">🟢 Activo — Archivo vault.unseal protegido con DPAPI en esta máquina.</system:String>
+    <system:String x:Key="Service_AutoUnseal_Disabled">⚪ Desactivado — El servicio permanecerá bloqueado hasta activar Auto-Unseal.</system:String>
+    <system:String x:Key="Service_Btn_EnableUnseal">🔓 Activar Auto-Unseal</system:String>
+    <system:String x:Key="Service_Btn_RevokeUnseal">🔒 Revocar Auto-Unseal</system:String>
+    <system:String x:Key="Service_Dir_Label">Carpeta del baúl para el Servicio 24/7:</system:String>
+    <system:String x:Key="Service_Dir_Placeholder">Por defecto: %ProgramData%\Arca (o la carpeta del baúl actual)</system:String>
+    <system:String x:Key="Service_Btn_CopyInstallCmd">📋 Copiar comando PowerShell de instalación</system:String>
+
     <!-- About Dialog -->
     <system:String x:Key="Btn_About">ℹ️ Acerca de</system:String>
     <system:String x:Key="About_Title">Acerca de Arca.NET</system:String>

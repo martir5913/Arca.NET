@@ -222,6 +222,39 @@
     <system:String x:Key="Btn_Browse">📁 Browse...</system:String>
     <system:String x:Key="Btn_SaveSettings">💾 Save Settings</system:String>
 
+    <!-- Settings Tabs & Non-Invasive Help Tooltips -->
+    <system:String x:Key="Settings_Tab_General">⚙️ General</system:String>
+    <system:String x:Key="Settings_Tab_Security">🔐 Security &amp; IPC</system:String>
+    <system:String x:Key="Settings_Tab_Service">🚀 Service (24/7)</system:String>
+    <system:String x:Key="Settings_Tab_Backups">📦 Backups</system:String>
+
+    <system:String x:Key="Help_AllowIisPipe">Grants Read/Write access on the Named Pipe to the standard IIS_IUSRS group (S-1-5-32-568), allowing IIS web apps running under ApplicationPoolIdentity to query secrets without exposing the pipe to Everyone.</system:String>
+    <system:String x:Key="Help_AdditionalAccounts">Add extra Windows accounts or groups allowed to connect to the pipe (e.g. NT AUTHORITY\NETWORK SERVICE, service domain accounts, or microservices). Saving reloads the IPC server live.</system:String>
+    <system:String x:Key="Help_SingleServerInstance">Uses a machine-wide Mutex (Global\ArcaNET_Server) to prevent two users in separate RDP sessions from running duplicate secret servers on the same host.</system:String>
+    <system:String x:Key="Help_ClipboardClear">Automatically clears the clipboard after the configured delay (only if it still holds the copied secret) and excludes copied secrets from Windows Clipboard History (Win+V).</system:String>
+    <system:String x:Key="Help_AuditRetention">Automatically prunes daily audit log files (Logs/audit-*.json) older than the selected retention period on startup.</system:String>
+    <system:String x:Key="Help_AutoBackup">Creates rolling encrypted snapshots (vault.vlt and vault.keys) automatically in the background and whenever secrets are saved.</system:String>
+    <system:String x:Key="Help_AllowedWindowsUsers">Optional: binds this API Key to specific Windows identities or IIS Application Pools (e.g. IIS APPPOOL\PortalPagos). Even if the API Key leaks, only those accounts can use it.</system:String>
+    <system:String x:Key="Help_Service247">Arca.Service runs as a Session 0 Windows Service on the official pipe 'arca-vault-service'. It lets IIS web apps, microservices, and desktop apps query secrets 24/7 without keeping Arca.NET open or an RDP session logged in.</system:String>
+    <system:String x:Key="Help_AutoUnseal">Seals the vault key into a vault.unseal file encrypted via Windows DPAPI bound to this machine and the vault salt. Allows Arca.Service to unlock automatically after server reboots. Copying the files to another machine cannot decrypt them.</system:String>
+
+    <!-- Windows Service (24/7) Panel -->
+    <system:String x:Key="Service_Section_Title">🚀 24/7 Windows Service (ArcaVaultService)</system:String>
+    <system:String x:Key="Service_Section_Desc">Runs the secret server in the background (Session 0) so IIS, microservices, and desktop apps can query secrets even when this UI is closed or after server reboots.</system:String>
+    <system:String x:Key="Service_Status_Label">Service Status:</system:String>
+    <system:String x:Key="Service_Status_Running">🟢 Running (Serving on arca-vault-service)</system:String>
+    <system:String x:Key="Service_Status_Stopped">🟡 Installed but stopped</system:String>
+    <system:String x:Key="Service_Status_NotInstalled">⚪ Not installed (Using embedded WPF server)</system:String>
+    <system:String x:Key="Service_Btn_Check">🔄 Check</system:String>
+    <system:String x:Key="Service_AutoUnseal_Title">🔓 DPAPI Automatic Unlock (Auto-Unseal)</system:String>
+    <system:String x:Key="Service_AutoUnseal_Enabled">🟢 Enabled — vault.unseal is DPAPI-protected on this machine.</system:String>
+    <system:String x:Key="Service_AutoUnseal_Disabled">⚪ Disabled — The service will stay locked until Auto-Unseal is enabled.</system:String>
+    <system:String x:Key="Service_Btn_EnableUnseal">🔓 Enable Auto-Unseal</system:String>
+    <system:String x:Key="Service_Btn_RevokeUnseal">🔒 Revoke Auto-Unseal</system:String>
+    <system:String x:Key="Service_Dir_Label">Vault folder for 24/7 Service:</system:String>
+    <system:String x:Key="Service_Dir_Placeholder">Default: %ProgramData%\Arca (or current vault folder)</system:String>
+    <system:String x:Key="Service_Btn_CopyInstallCmd">📋 Copy PowerShell install command</system:String>
+
     <!-- About Dialog -->
     <system:String x:Key="Btn_About">ℹ️ About</system:String>
     <system:String x:Key="About_Title">About Arca.NET</system:String>

@@ -47,4 +47,10 @@ public class ArcaClientOptions
     /// Si se especifica TargetUser o CustomPipeName, el valor por defecto efectivo es false salvo que se habilite explícitamente.
     /// </summary>
     public bool? AllowPipeAutoDiscovery { get; set; }
+
+    /// <summary>
+    /// Prioriza el pipe oficial del Servicio de Windows ("arca-vault-service") cuando no se especifica TargetUser ni CustomPipeName.
+    /// Permite que apps IIS, de escritorio y microservicios funcionen 24/7 sin tener la app WPF abierta.
+    /// </summary>
+    public bool PreferWindowsService { get; set; } = true;
 }

@@ -182,9 +182,21 @@ var app = builder.Build();
 
 ---
 
-### Ejemplo 3: Aplicaciones en IIS / Windows Services (Multi-Identidad)
+### Ejemplo 3: Aplicaciones en IIS / Windows Services / Producción 24/7
 
-Cuando tu aplicativo web corre bajo IIS con un Application Pool dedicado (ej. `IIS APPPOOL\MiSitio`) y la aplicación de escritorio Arca.NET está ejecutándose en la sesión de tu usuario:
+Si despliegas **Arca.Service** (Servicio de Windows 24/7), `Arca.SDK` detectará y priorizará automáticamente el pipe oficial `arca-vault-service` (validando el SID propietario de Windows) sin necesidad de especificar `TargetUser` ni mantener la app de escritorio abierta:
+
+```csharp
+builder.Services.AddArcaClient(options =>
+{
+    options.ApiKey = builder.Configuration["Arca:ApiKey"]
+                     ?? Environment.GetEnvironmentVariable("ARCA_API_KEY");
+    options.PreferWindowsService = true;       // Prioriza el servicio Windows 24/7 (por defecto)
+    options.ValidatePipeOwner = true;          // Verifica el SID propietario del pipe (mitiga Pipe Squatting)
+});
+```
+
+Si en su lugar utilizas la app de escritorio Arca.NET bajo una sesión de usuario específica:
 
 ```csharp
 builder.Services.AddArcaClient(options =>

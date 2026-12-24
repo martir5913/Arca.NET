@@ -30,6 +30,10 @@ public sealed class AppSettings
     public bool SingleServerInstancePerMachine { get; set; } = false;
     public int AuditRetentionDays { get; set; } = 90;
     public int ClipboardClearSeconds { get; set; } = 30;
+
+    // Windows Service (24/7) & DPAPI Auto-Unseal
+    public bool AutoUnsealEnabled { get; set; } = false;
+    public string? ServiceVaultDirectory { get; set; }
 }
 
 public sealed class SettingsService

@@ -15,6 +15,7 @@ public sealed class ArcaSimpleClient : IArcaClient
     private readonly bool _hasExplicitTarget;
     private readonly bool _allowAutoDiscovery;
     private readonly bool _validatePipeOwner;
+    private readonly bool _preferWindowsService;
     private readonly int _timeoutMs;
     private readonly string? _apiKey;
 
@@ -40,6 +41,7 @@ public sealed class ArcaSimpleClient : IArcaClient
         _timeoutMs = (int)options.Timeout.TotalMilliseconds;
         _apiKey = options.ApiKey;
         _validatePipeOwner = options.ValidatePipeOwner;
+        _preferWindowsService = options.PreferWindowsService && !_hasExplicitTarget;
         _allowAutoDiscovery = options.AllowPipeAutoDiscovery ?? !_hasExplicitTarget;
     }
 
@@ -592,7 +594,11 @@ public sealed class ArcaSimpleClient : IArcaClient
 
         var candidates = new List<string>();
 
-        if (!string.IsNullOrWhiteSpace(_pipeName))
+        // 1. Priorizar el Servicio de Windows 24/7 ("arca-vault-service") si no hay objetivo explícito
+        if (_preferWindowsService)
+            candidates.Add(ArcaConstants.ServicePipeName);
+
+        if (!string.IsNullOrWhiteSpace(_pipeName) && !candidates.Contains(_pipeName, StringComparer.OrdinalIgnoreCase))
             candidates.Add(_pipeName);
 
         if (_allowAutoDiscovery)
@@ -703,6 +709,17 @@ public sealed class ArcaSimpleClient : IArcaClient
                 ownerSid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid))
             {
                 return true;
+            }
+
+            // 0. Si es el pipe oficial del Servicio de Windows, aceptar también NT SERVICE\ArcaVaultService o usuario actual (en pruebas locales)
+            if (pipeName.Equals(ArcaConstants.ServicePipeName, StringComparison.OrdinalIgnoreCase))
+            {
+                var svcSid = TryResolveAccountSid(@"NT SERVICE\ArcaVaultService");
+                if (svcSid != null && ownerSid.Equals(svcSid))
+                    return true;
+
+                var me = WindowsIdentity.GetCurrent().User;
+                return me != null && ownerSid.Equals(me);
             }
 
             // 1. Si se especificó TargetUser explícito, exigir coincidencia con su SID

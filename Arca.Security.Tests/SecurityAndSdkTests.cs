@@ -494,6 +494,37 @@ public sealed class SecurityAndSdkTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() => svc.LoadExportFileAsync(exportPath, "ExportPass123!"));
     }
 
+    [Fact]
+    public void DpapiAutoUnseal_SealsUnsealsBindsToSaltAndRevokesCleanly()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var vaultPath = Path.Combine(_tempDir, "unseal-test.vlt");
+        var kdf = new KeyDerivationService();
+        var salt = kdf.GenerateSalt();
+        var wrongSalt = kdf.GenerateSalt();
+        var masterKey = kdf.DeriveKey("ServicePass#2026!", salt);
+
+        Assert.False(DpapiAutoUnsealService.HasUnsealFile(vaultPath));
+
+        DpapiAutoUnsealService.SealKey(vaultPath, masterKey, salt, UnsealScope.CurrentUser);
+        Assert.True(DpapiAutoUnsealService.HasUnsealFile(vaultPath));
+
+        // Con el salt correcto recupera la clave exacta
+        var unsealed = DpapiAutoUnsealService.TryUnsealKey(vaultPath, salt);
+        Assert.NotNull(unsealed);
+        Assert.Equal(masterKey, unsealed);
+
+        // Con un salt distinto (otro vault.vlt) falla el descifrado DPAPI por entropía vinculada
+        Assert.Null(DpapiAutoUnsealService.TryUnsealKey(vaultPath, wrongSalt));
+
+        // Al revocar, elimina el archivo limpiamente
+        Assert.True(DpapiAutoUnsealService.RevokeUnsealFile(vaultPath));
+        Assert.False(DpapiAutoUnsealService.HasUnsealFile(vaultPath));
+        Assert.Null(DpapiAutoUnsealService.TryUnsealKey(vaultPath, salt));
+    }
+
     public void Dispose()
     {
         try { if (Directory.Exists(_tempDir)) Directory.Delete(_tempDir, recursive: true); } catch { }

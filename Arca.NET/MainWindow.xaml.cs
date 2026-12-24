@@ -1,8 +1,10 @@
+using Arca.Core.Common;
 using Arca.Core.Entities;
 using Arca.Core.Interfaces;
 using Arca.Core.Security;
 using Arca.Core.Services;
 using Arca.Infrastructure.Ipc;
+using Arca.Infrastructure.Security;
 using Arca.NET.Controls;
 using Arca.NET.Models;
 using Arca.NET.Services;
@@ -1988,6 +1990,14 @@ public partial class MainWindow : Window
             }
         }
 
+        // Servicio 24/7 y DPAPI Auto-Unseal
+        var currentVaultDir = Path.GetDirectoryName(_vaultRepository.GetVaultPath()) ?? ArcaConstants.GetSharedServiceDataDirectory();
+        txtServiceVaultDir.Text = string.IsNullOrWhiteSpace(s.ServiceVaultDirectory)
+            ? currentVaultDir
+            : s.ServiceVaultDirectory;
+
+        RefreshServiceStatusUi();
+
         pnlSettings.Visibility = Visibility.Visible;
     }
 
@@ -2076,6 +2086,7 @@ public partial class MainWindow : Window
 
         var singleInstanceChanged = current.SingleServerInstancePerMachine != singleInstance;
 
+        var serviceVaultDir = txtServiceVaultDir.Text.Trim();
         var updated = new AppSettings
         {
             AutoBackupEnabled = chkAutoBackupEnabled.IsChecked == true,
@@ -2090,7 +2101,9 @@ public partial class MainWindow : Window
             AdditionalAllowedPipeAccounts = additionalAccounts,
             SingleServerInstancePerMachine = singleInstance,
             AuditRetentionDays = auditRetentionDays,
-            ClipboardClearSeconds = clipboardClearSeconds
+            ClipboardClearSeconds = clipboardClearSeconds,
+            AutoUnsealEnabled = DpapiAutoUnsealService.HasUnsealFile(_vaultRepository.GetVaultPath()),
+            ServiceVaultDirectory = string.IsNullOrWhiteSpace(serviceVaultDir) ? null : serviceVaultDir
         };
 
         _settingsService.Save(updated);
@@ -2135,6 +2148,143 @@ public partial class MainWindow : Window
             .Where(a => !string.IsNullOrWhiteSpace(a))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    private void RefreshServiceStatus_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshServiceStatusUi();
+        NotificationService.ShowInfo("Servicio 24/7", txtServiceStatusBadge.Text, 3);
+    }
+
+    private void RefreshServiceStatusUi()
+    {
+        var state = QueryWindowsServiceState(ArcaConstants.WindowsServiceName);
+        txtServiceStatusBadge.Text = state switch
+        {
+            "RUNNING" => LocalizationService.GetString("Service_Status_Running", "🟢 Activo (Sirviendo en arca-vault-service)"),
+            "STOPPED" => LocalizationService.GetString("Service_Status_Stopped", "🟡 Instalado pero detenido"),
+            _ => LocalizationService.GetString("Service_Status_NotInstalled", "⚪ No instalado (Usando servidor embebido WPF)")
+        };
+
+        var hasUnseal = DpapiAutoUnsealService.HasUnsealFile(_vaultRepository.GetVaultPath());
+        txtAutoUnsealStatus.Text = hasUnseal
+            ? LocalizationService.GetString("Service_AutoUnseal_Enabled", "🟢 Activo — Archivo vault.unseal protegido con DPAPI en esta máquina.")
+            : LocalizationService.GetString("Service_AutoUnseal_Disabled", "⚪ Desactivado — El servicio permanecerá bloqueado hasta activar Auto-Unseal.");
+
+        btnEnableAutoUnseal.IsEnabled = !hasUnseal;
+        btnRevokeAutoUnseal.IsEnabled = hasUnseal;
+    }
+
+    private static string QueryWindowsServiceState(string serviceName)
+    {
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "sc.exe",
+                Arguments = $"query \"{serviceName}\"",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+
+            using var proc = System.Diagnostics.Process.Start(psi);
+            if (proc == null) return "NOT_INSTALLED";
+            var output = proc.StandardOutput.ReadToEnd();
+            proc.WaitForExit(2000);
+
+            if (output.Contains("RUNNING", StringComparison.OrdinalIgnoreCase))
+                return "RUNNING";
+            if (output.Contains("STOPPED", StringComparison.OrdinalIgnoreCase) ||
+                output.Contains("PAUSED", StringComparison.OrdinalIgnoreCase))
+                return "STOPPED";
+        }
+        catch { }
+
+        return "NOT_INSTALLED";
+    }
+
+    private async void EnableAutoUnseal_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var vaultPath = _vaultRepository.GetVaultPath();
+            var metadata = await _vaultRepository.LoadMetadataAsync();
+            if (metadata == null)
+            {
+                NotificationService.ShowError("Auto-Unseal", "No se encontró el archivo del baúl.");
+                return;
+            }
+
+            DpapiAutoUnsealService.SealKey(vaultPath, _derivedKey, metadata.Salt, UnsealScope.LocalMachine);
+
+            var current = _settingsService.Current;
+            current.AutoUnsealEnabled = true;
+            _settingsService.Save(current);
+
+            RefreshServiceStatusUi();
+            NotificationService.ShowSuccess(
+                "Auto-Unseal Activado",
+                "Clave sellada con Windows DPAPI en esta máquina. Arca.Service podrá desbloquear el baúl automáticamente 24/7.",
+                5);
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Error Auto-Unseal", ex.Message);
+        }
+    }
+
+    private async void RevokeAutoUnseal_Click(object sender, RoutedEventArgs e)
+    {
+        var confirmed = await DialogService.ConfirmDangerousAsync(
+            "Revocar Auto-Unseal DPAPI",
+            "Se sobrescribirá y eliminará vault.unseal.\n\nSi Arca.Service está ejecutándose, bloqueará el baúl automáticamente hasta volver a activar Auto-Unseal.",
+            "Revocar",
+            "Cancelar");
+
+        if (!confirmed) return;
+
+        try
+        {
+            DpapiAutoUnsealService.RevokeUnsealFile(_vaultRepository.GetVaultPath());
+
+            var current = _settingsService.Current;
+            current.AutoUnsealEnabled = false;
+            _settingsService.Save(current);
+
+            RefreshServiceStatusUi();
+            NotificationService.ShowSuccess("Auto-Unseal Revocado", "Archivo vault.unseal eliminado de forma segura.", 4);
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Error", ex.Message);
+        }
+    }
+
+    private void BrowseServiceVaultDir_Click(object sender, RoutedEventArgs e)
+    {
+        using var dialog = new System.Windows.Forms.FolderBrowserDialog
+        {
+            Description = "Selecciona la carpeta del baúl que usará ArcaVaultService (ej. C:\\ProgramData\\Arca)",
+            UseDescriptionForTitle = true
+        };
+
+        if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+        {
+            txtServiceVaultDir.Text = dialog.SelectedPath;
+        }
+    }
+
+    private void CopyServiceInstallCmd_Click(object sender, RoutedEventArgs e)
+    {
+        var targetDir = string.IsNullOrWhiteSpace(txtServiceVaultDir.Text)
+            ? (Path.GetDirectoryName(_vaultRepository.GetVaultPath()) ?? ArcaConstants.GetSharedServiceDataDirectory())
+            : txtServiceVaultDir.Text.Trim();
+
+        var cmd = $".\\Install-ArcaService.ps1 -VaultDirectory \"{targetDir}\"";
+        Clipboard.SetText(cmd);
+        NotificationService.ShowSuccess("Comando Copiado", "Ejecútalo en PowerShell como Administrador dentro de la carpeta Arca.Service\\Scripts.", 5);
     }
 
     #endregion
