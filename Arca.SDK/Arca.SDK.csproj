@@ -16,7 +16,7 @@
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <Copyright>Copyright (c) 2026 Ing. Fredy Martir. All rights reserved.</Copyright>
+    <PackageReleaseNotes>v1.4.0: Protocolo binario ARC2 (sin límite de 4KB, soporta valores con '|' y multilínea) con retrocompatibilidad automática v1; soporte nativo para Arca.Service 24/7 (arca-vault-service); validación de SID propietario del pipe (anti Pipe Squatting); identificación Windows/IIS (TokenImpersonationLevel.Identification); GetFolderSecretsAsync exacto en 1 viaje y nueva excepción ArcaAuthenticationException.</PackageReleaseNotes>
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
 
     <!-- Generar paquete NuGet al compilar en Release -->

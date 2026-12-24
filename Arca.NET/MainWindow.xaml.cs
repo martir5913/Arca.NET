@@ -2267,6 +2267,54 @@ public partial class MainWindow : Window
         return dialog.ShowDialog() == true ? dialog.FileName : null;
     }
 
+    private static string GetServiceManagerLogPath()
+    {
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Arca", "Logs");
+        Directory.CreateDirectory(dir);
+        return Path.Combine(dir, "service-manager.log");
+    }
+
+    private static async Task<(bool Success, string? Error)> RunElevatedPowerShellAsync(string operationName, string scriptBody)
+    {
+        var logPath = GetServiceManagerLogPath();
+        var errorFile = Path.Combine(Path.GetTempPath(), $"arca-svc-{Guid.NewGuid():N}.err");
+        var escapedErr = errorFile.Replace("'", "''");
+        var escapedLog = logPath.Replace("'", "''");
+
+        // Envolver el script para registrar salida/errores en service-manager.log y devolver el mensaje exacto a la UI
+        var wrapped =
+            "$ErrorActionPreference = 'Stop';\n" +
+            $"Add-Content -Path '{escapedLog}' -Value (\"`n[\" + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + \"] === {operationName} ===\") -Encoding UTF8;\n" +
+            "try {\n" +
+            scriptBody + "\n" +
+            $"  Add-Content -Path '{escapedLog}' -Value 'RESULT: OK' -Encoding UTF8;\n" +
+            "  exit 0\n" +
+            "} catch {\n" +
+            "  $msg = $_.Exception.Message;\n" +
+            $"  Set-Content -Path '{escapedErr}' -Value $msg -Encoding UTF8;\n" +
+            $"  Add-Content -Path '{escapedLog}' -Value ('ERROR: ' + $msg) -Encoding UTF8;\n" +
+            "  exit 1\n" +
+            "}";
+
+        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(wrapped));
+        var (ok, err) = await RunElevatedAsync("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -EncodedCommand {encoded}");
+
+        string? detailedError = err;
+        try
+        {
+            if (File.Exists(errorFile))
+            {
+                var content = (await File.ReadAllTextAsync(errorFile)).Trim();
+                if (!string.IsNullOrWhiteSpace(content))
+                    detailedError = content;
+                File.Delete(errorFile);
+            }
+        }
+        catch { }
+
+        return (ok, detailedError);
+    }
+
     private static async Task<(bool Success, string? Error)> RunElevatedAsync(string fileName, string arguments)
     {
         try
@@ -2291,7 +2339,7 @@ public partial class MainWindow : Window
             await proc.WaitForExitAsync();
             return proc.ExitCode == 0
                 ? (true, null)
-                : (false, $"El comando finalizó con código {proc.ExitCode}.");
+                : (false, $"El comando finalizó con código {proc.ExitCode}. Revisa %LOCALAPPDATA%\\Arca\\Logs\\service-manager.log");
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
@@ -2314,72 +2362,77 @@ public partial class MainWindow : Window
             : txtServiceVaultDir.Text.Trim();
 
         var startupMode = (cmbServiceStartupMode.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag?.ToString() ?? "auto";
-        var scStart = startupMode switch
-        {
-            "delayed-auto" => "delayed-auto",
-            "demand" => "demand",
-            _ => "auto"
-        };
+        var psStartup = startupMode == "demand" ? "Manual" : "Automatic";
 
         var escapedExe = serviceExe.Replace("'", "''");
         var escapedDir = vaultDir.Replace("'", "''");
         var svcName = ArcaConstants.WindowsServiceName;
 
+        var delayedCmd = startupMode == "delayed-auto"
+            ? $"  & sc.exe config '{svcName}' start= delayed-auto | Out-Null;\n"
+            : "";
+
         var script =
-            $"New-Item -ItemType Directory -Path '{escapedDir}' -Force | Out-Null; " +
-            $"$bin = '\"' + '{escapedExe}' + '\" --Arca:VaultDirectory=\"' + '{escapedDir}' + '\"'; " +
-            $"sc.exe create '{svcName}' binPath= $bin start= {scStart} DisplayName= 'Arca.NET Vault Service' | Out-Null; " +
-            $"sc.exe description '{svcName}' 'Servicio 24/7 de Arca.NET para secretos locales via Named Pipes.' | Out-Null; " +
-            $"sc.exe failure '{svcName}' reset= 86400 actions= restart/5000/restart/15000/restart/30000 | Out-Null; " +
-            $"Start-Service -Name '{svcName}' -ErrorAction SilentlyContinue";
+            $"  New-Item -ItemType Directory -Path '{escapedDir}' -Force | Out-Null;\n" +
+            $"  $existing = Get-Service -Name '{svcName}' -ErrorAction SilentlyContinue;\n" +
+            $"  if ($existing) {{\n" +
+            $"    if ($existing.Status -ne 'Stopped') {{ Stop-Service -Name '{svcName}' -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 700 }}\n" +
+            $"    & sc.exe delete '{svcName}' | Out-Null;\n" +
+            $"    Start-Sleep -Seconds 2;\n" +
+            $"  }}\n" +
+            $"  $binPath = '\"{escapedExe}\" --Arca:VaultDirectory=\"{escapedDir}\"';\n" +
+            $"  New-Service -Name '{svcName}' -BinaryPathName $binPath -DisplayName 'Arca.NET Vault Service' -Description 'Servicio 24/7 de Arca.NET para secretos locales via Named Pipes.' -StartupType {psStartup} | Out-Null;\n" +
+            delayedCmd +
+            $"  & sc.exe failure '{svcName}' reset= 86400 actions= restart/5000/restart/15000/restart/30000 | Out-Null;\n" +
+            $"  Start-Service -Name '{svcName}';";
 
-        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
-        var (ok, err) = await RunElevatedAsync("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -EncodedCommand {encoded}");
+        var (ok, err) = await RunElevatedPowerShellAsync("INSTALL", script);
 
-        await Task.Delay(600);
+        await Task.Delay(700);
         RefreshServiceStatusUi();
         ApplyEmbeddedServerPolicy(_settingsService.Current);
         UpdateStatusBar();
 
         if (ok)
         {
-            NotificationService.ShowSuccess("Servicio Instalado", "ArcaVaultService instalado e iniciado correctamente.", 4);
+            var unsealHint = DpapiAutoUnsealService.HasUnsealFile(_vaultRepository.GetVaultPath())
+                ? "ArcaVaultService instalado e iniciado correctamente."
+                : "ArcaVaultService instalado e iniciado. Activa 'Auto-Unseal' abajo para que sirva secretos automáticamente 24/7.";
+            NotificationService.ShowSuccess("Servicio Instalado", unsealHint, 6);
         }
         else
         {
-            NotificationService.ShowWarning("Instalación del Servicio", err ?? "No se pudo completar la instalación.");
+            NotificationService.ShowError("Error al Instalar Servicio", err ?? "No se pudo completar la instalación.");
         }
     }
 
     private async void StartService_Click(object sender, RoutedEventArgs e)
     {
-        var (ok, err) = await RunElevatedAsync("sc.exe", $"start \"{ArcaConstants.WindowsServiceName}\"");
+        var (ok, err) = await RunElevatedPowerShellAsync("START", $"  Start-Service -Name '{ArcaConstants.WindowsServiceName}';");
         await Task.Delay(700);
         RefreshServiceStatusUi();
         ApplyEmbeddedServerPolicy(_settingsService.Current);
         UpdateStatusBar();
 
         if (ok) NotificationService.ShowSuccess("Servicio Iniciado", "ArcaVaultService está activo en arca-vault-service.", 3);
-        else NotificationService.ShowWarning("Iniciar Servicio", err ?? "No se pudo iniciar el servicio.");
+        else NotificationService.ShowError("Error al Iniciar Servicio", err ?? "No se pudo iniciar el servicio.");
     }
 
     private async void StopService_Click(object sender, RoutedEventArgs e)
     {
-        var (ok, err) = await RunElevatedAsync("sc.exe", $"stop \"{ArcaConstants.WindowsServiceName}\"");
+        var (ok, err) = await RunElevatedPowerShellAsync("STOP", $"  Stop-Service -Name '{ArcaConstants.WindowsServiceName}' -Force;");
         await Task.Delay(700);
         RefreshServiceStatusUi();
         ApplyEmbeddedServerPolicy(_settingsService.Current);
         UpdateStatusBar();
 
         if (ok) NotificationService.ShowSuccess("Servicio Detenido", "ArcaVaultService detenido. Ahora puedes actualizar binarios con seguridad.", 4);
-        else NotificationService.ShowWarning("Detener Servicio", err ?? "No se pudo detener el servicio.");
+        else NotificationService.ShowError("Error al Detener Servicio", err ?? "No se pudo detener el servicio.");
     }
 
     private async void RestartService_Click(object sender, RoutedEventArgs e)
     {
-        var script = $"Restart-Service -Name '{ArcaConstants.WindowsServiceName}' -Force";
-        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
-        var (ok, err) = await RunElevatedAsync("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -EncodedCommand {encoded}");
+        var (ok, err) = await RunElevatedPowerShellAsync("RESTART", $"  Restart-Service -Name '{ArcaConstants.WindowsServiceName}' -Force;");
 
         await Task.Delay(800);
         RefreshServiceStatusUi();
@@ -2387,7 +2440,7 @@ public partial class MainWindow : Window
         UpdateStatusBar();
 
         if (ok) NotificationService.ShowSuccess("Servicio Reiniciado", "ArcaVaultService reiniciado correctamente.", 3);
-        else NotificationService.ShowWarning("Reiniciar Servicio", err ?? "No se pudo reiniciar el servicio.");
+        else NotificationService.ShowError("Error al Reiniciar Servicio", err ?? "No se pudo reiniciar el servicio.");
     }
 
     private async void UninstallService_Click(object sender, RoutedEventArgs e)
@@ -2402,11 +2455,10 @@ public partial class MainWindow : Window
 
         var svcName = ArcaConstants.WindowsServiceName;
         var script =
-            $"Stop-Service -Name '{svcName}' -Force -ErrorAction SilentlyContinue; " +
-            $"Start-Sleep -Milliseconds 600; " +
-            $"sc.exe delete '{svcName}' | Out-Null";
-        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
-        var (ok, err) = await RunElevatedAsync("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -EncodedCommand {encoded}");
+            $"  Stop-Service -Name '{svcName}' -Force -ErrorAction SilentlyContinue;\n" +
+            $"  Start-Sleep -Milliseconds 700;\n" +
+            $"  & sc.exe delete '{svcName}' | Out-Null;";
+        var (ok, err) = await RunElevatedPowerShellAsync("UNINSTALL", script);
 
         await Task.Delay(800);
         RefreshServiceStatusUi();
@@ -2419,7 +2471,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            NotificationService.ShowWarning("Quitar Servicio", err ?? "No se pudo desinstalar el servicio.");
+            NotificationService.ShowError("Error al Quitar Servicio", err ?? "No se pudo desinstalar el servicio.");
         }
     }
 
