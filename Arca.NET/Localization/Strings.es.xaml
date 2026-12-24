@@ -34,7 +34,14 @@
     <!-- Card Actions -->
     <system:String x:Key="Card_Action_Toggle">Ver/Ocultar valor</system:String>
     <system:String x:Key="Card_Action_Copy">Copiar valor</system:String>
+    <system:String x:Key="Card_Action_CopyToFolder">Copiar secreto a otra carpeta</system:String>
     <system:String x:Key="Card_Action_Move">Mover secreto a otra carpeta</system:String>
+    <system:String x:Key="Bulk_SelectAll">Seleccionar todos</system:String>
+    <system:String x:Key="Bulk_CopyToFolder">📑 Copiar a carpeta</system:String>
+    <system:String x:Key="Bulk_MoveToFolder">📁 Mover a carpeta</system:String>
+    <system:String x:Key="Bulk_ClearSelection">✕ Limpiar</system:String>
+    <system:String x:Key="Transfer_OverwriteOption">Sobrescribir si ya existe la misma clave en la carpeta destino</system:String>
+    <system:String x:Key="Transfer_NewKeyLabel">Nombre de clave en destino (opcional):</system:String>
     <system:String x:Key="Card_Action_Edit">Editar secreto</system:String>
     <system:String x:Key="Card_Action_Delete">Eliminar secreto</system:String>
 

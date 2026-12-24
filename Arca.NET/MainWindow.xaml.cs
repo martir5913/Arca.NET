@@ -46,7 +46,8 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _clipboardClearCts;
     private string? _lastCopiedSecret;
     private SecretEntry? _editingSecret;
-    private SecretEntry? _movingSecret;
+    private List<SecretEntry> _transferTargets = [];
+    private bool _isCopyTransfer;
     private string? _currentFolderKey; // null = Todos, "" = Sin carpeta, "Nombre" = Carpeta especifica
 
     public MainWindow(
@@ -527,6 +528,7 @@ public partial class MainWindow : Window
         lstSecrets.ItemsSource = _displaySecrets;
 
         txtActiveFolderSubtitle.Text = $"({_displaySecrets.Count} secreto{(_displaySecrets.Count != 1 ? "s" : "")})";
+        UpdateBulkSelectionUi();
 
         // Mostrar estado vacio si aplica
         if (_displaySecrets.Count == 0 && !string.IsNullOrEmpty(_currentFolderKey))
@@ -657,7 +659,80 @@ public partial class MainWindow : Window
         }
     }
 
-    #region Quick Move Secret Feature
+    #region Quick Move / Copy Secret Feature (Single & Bulk)
+
+    private void UpdateBulkSelectionUi()
+    {
+        var selectedCount = _displaySecrets.Count(s => s.IsSelected);
+        var totalVisible = _displaySecrets.Count;
+
+        if (chkSelectAllSecrets != null)
+        {
+            chkSelectAllSecrets.IsChecked = totalVisible > 0 && selectedCount == totalVisible;
+            chkSelectAllSecrets.IsEnabled = totalVisible > 0;
+        }
+
+        if (pnlBulkActions != null)
+        {
+            pnlBulkActions.Visibility = selectedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+            txtBulkSelectedCount.Text = selectedCount == 1
+                ? "1 seleccionado"
+                : $"{selectedCount} seleccionados";
+        }
+    }
+
+    private void SelectAllSecretsCheckBox_Click(object sender, RoutedEventArgs e)
+    {
+        var selectAll = chkSelectAllSecrets.IsChecked == true;
+        foreach (var item in _displaySecrets)
+        {
+            item.IsSelected = selectAll;
+        }
+        UpdateBulkSelectionUi();
+    }
+
+    private void SecretSelectionCheckBox_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateBulkSelectionUi();
+    }
+
+    private void ClearSecretSelectionButton_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var item in _displaySecrets)
+        {
+            item.IsSelected = false;
+        }
+        UpdateBulkSelectionUi();
+    }
+
+    private void BulkCopySecretsButton_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = _displaySecrets.Where(s => s.IsSelected).Select(s => s.Secret).ToList();
+        if (selected.Count == 0) return;
+        OpenTransferDialog(selected, isCopy: true);
+    }
+
+    private void BulkMoveSecretsButton_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = _displaySecrets.Where(s => s.IsSelected).Select(s => s.Secret).ToList();
+        if (selected.Count == 0) return;
+        OpenTransferDialog(selected, isCopy: false);
+    }
+
+    private void QuickCopySecretButton_Click(object sender, RoutedEventArgs e)
+    {
+        SecretEntry? target = null;
+
+        if (sender is Button { Tag: SecretDisplayItem item })
+            target = item.Secret;
+        else if (sender is Button { Tag: SecretEntry entry })
+            target = entry;
+
+        if (target != null)
+        {
+            OpenTransferDialog([target], isCopy: true);
+        }
+    }
 
     private void QuickMoveSecretButton_Click(object sender, RoutedEventArgs e)
     {
@@ -670,84 +745,257 @@ public partial class MainWindow : Window
 
         if (target != null)
         {
-            _movingSecret = target;
-            txtMoveSecretName.Text = $"Secreto: {target.Key} (Actual: {target.Folder ?? "Sin carpeta"})";
-            PopulateFolderComboBox(cmbMoveTargetFolder, target.Folder);
-            pnlMoveDialog.Visibility = Visibility.Visible;
+            OpenTransferDialog([target], isCopy: false);
         }
+    }
+
+    private void OpenTransferDialog(List<SecretEntry> targets, bool isCopy)
+    {
+        _transferTargets = targets;
+        _isCopyTransfer = isCopy;
+        chkOverwriteTargetOnTransfer.IsChecked = false;
+
+        var isSingle = targets.Count == 1;
+        if (isCopy)
+        {
+            txtMoveDialogTitle.Text = isSingle
+                ? "📑 Copiar Secreto a otra Carpeta"
+                : $"📑 Copiar {targets.Count} Secretos a otra Carpeta";
+            btnConfirmTransfer.Content = isSingle ? "Copiar Secreto" : $"Copiar ({targets.Count})";
+            txtMoveInfoNote.Text = "ℹ️ Nota: El secreto original permanece intacto. Las copias en la carpeta destino heredarán los permisos de las API Keys autorizadas para dicha carpeta.";
+        }
+        else
+        {
+            txtMoveDialogTitle.Text = isSingle
+                ? "📁 Mover Secreto a otra Carpeta"
+                : $"📁 Mover {targets.Count} Secretos a otra Carpeta";
+            btnConfirmTransfer.Content = isSingle ? "Mover Secreto" : $"Mover ({targets.Count})";
+            txtMoveInfoNote.Text = "ℹ️ Nota: Si algún secreto tiene API Keys vinculadas por clave individual, sus permisos se actualizarán automáticamente a la nueva ruta.";
+        }
+
+        if (isSingle)
+        {
+            var single = targets[0];
+            txtMoveSecretName.Text = $"Secreto: {single.Key} (Actual: {single.Folder ?? "Sin carpeta / Raíz"})";
+            PopulateFolderComboBox(cmbMoveTargetFolder, single.Folder);
+
+            if (isCopy)
+            {
+                txtCopyTargetKey.Text = single.Key;
+                pnlCopyNewKey.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                txtCopyTargetKey.Text = "";
+                pnlCopyNewKey.Visibility = Visibility.Collapsed;
+            }
+        }
+        else
+        {
+            var preview = string.Join(", ", targets.Take(3).Select(s => s.Key));
+            var more = targets.Count > 3 ? $" (+{targets.Count - 3} más)" : "";
+            txtMoveSecretName.Text = $"Secretos seleccionados ({targets.Count}): {preview}{more}";
+            PopulateFolderComboBox(cmbMoveTargetFolder, null);
+            txtCopyTargetKey.Text = "";
+            pnlCopyNewKey.Visibility = Visibility.Collapsed;
+        }
+
+        pnlMoveDialog.Visibility = Visibility.Visible;
     }
 
     private void CancelMoveDialog_Click(object sender, RoutedEventArgs e)
     {
         pnlMoveDialog.Visibility = Visibility.Collapsed;
-        _movingSecret = null;
+        _transferTargets = [];
     }
 
     private async void ConfirmMoveSecret_Click(object sender, RoutedEventArgs e)
     {
-        if (_movingSecret == null) return;
+        if (_transferTargets.Count == 0) return;
 
         var targetFolder = cmbMoveTargetFolder.Text?.Trim();
         if (string.IsNullOrWhiteSpace(targetFolder)) targetFolder = null;
 
-        if (string.Equals(_movingSecret.Folder, targetFolder, StringComparison.OrdinalIgnoreCase))
+        var overwrite = chkOverwriteTargetOnTransfer.IsChecked == true;
+        var isSingleCopy = _isCopyTransfer && _transferTargets.Count == 1;
+        string? customKey = null;
+
+        if (isSingleCopy)
         {
-            pnlMoveDialog.Visibility = Visibility.Collapsed;
-            _movingSecret = null;
-            return;
+            customKey = txtCopyTargetKey.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(customKey))
+            {
+                NotificationService.ShowWarning("Validación", "La clave del secreto en destino no puede estar vacía.");
+                return;
+            }
         }
 
-        var oldFullKey = _movingSecret.FullKey;
-        var oldFolder = _movingSecret.Folder;
-
-        // Registrar nueva carpeta en known folders si no existia
         if (!string.IsNullOrWhiteSpace(targetFolder))
         {
             _knownFolders.Add(targetFolder);
             SaveKnownFolders();
         }
 
-        // Actualizar secreto
-        var index = _secrets.IndexOf(_movingSecret);
-        var updated = _movingSecret with
-        {
-            Folder = targetFolder,
-            ModifiedAt = DateTime.Now
-        };
-        _secrets[index] = updated;
+        int processed = 0;
+        int overwritten = 0;
+        int skipped = 0;
+        bool apiKeysModified = false;
 
-        var newFullKey = updated.FullKey;
-
-        // Mitigar y sincronizar API Keys afectadas
-        var apiKeysModified = false;
-        foreach (var key in _apiKeys)
+        foreach (var source in _transferTargets.ToList())
         {
-            var allowed = key.Permissions.AllowedSecrets;
-            if (allowed != null && (allowed.Contains(oldFullKey, StringComparer.OrdinalIgnoreCase) || allowed.Contains(_movingSecret.Key, StringComparer.OrdinalIgnoreCase)))
+            var targetKey = isSingleCopy ? customKey! : source.Key;
+            var sameLocationAndKey =
+                string.Equals(source.Folder, targetFolder, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(source.Key, targetKey, StringComparison.OrdinalIgnoreCase);
+
+            if (sameLocationAndKey)
             {
-                allowed.RemoveAll(k => k.Equals(oldFullKey, StringComparison.OrdinalIgnoreCase) || k.Equals(_movingSecret.Key, StringComparison.OrdinalIgnoreCase));
-                if (!allowed.Contains(newFullKey, StringComparer.OrdinalIgnoreCase))
+                skipped++;
+                continue;
+            }
+
+            var existingCollision = _secrets.FirstOrDefault(s =>
+                s.Id != source.Id &&
+                string.Equals(s.Folder, targetFolder, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(s.Key, targetKey, StringComparison.OrdinalIgnoreCase));
+
+            if (_isCopyTransfer)
+            {
+                if (existingCollision != null)
                 {
-                    allowed.Add(newFullKey);
+                    if (!overwrite)
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    var idx = _secrets.IndexOf(existingCollision);
+                    _secrets[idx] = existingCollision with
+                    {
+                        Value = source.Value,
+                        Description = source.Description,
+                        Environment = source.Environment,
+                        Tags = source.Tags != null ? new List<string>(source.Tags) : null,
+                        ModifiedAt = DateTime.Now
+                    };
+                    overwritten++;
+                    processed++;
                 }
-                apiKeysModified = true;
+                else
+                {
+                    var copy = new SecretEntry(
+                        Guid.NewGuid(),
+                        targetKey,
+                        source.Value,
+                        targetFolder,
+                        source.Description,
+                        source.Environment,
+                        source.Tags != null ? new List<string>(source.Tags) : null,
+                        DateTime.Now,
+                        null);
+                    _secrets.Add(copy);
+                    processed++;
+                }
+            }
+            else
+            {
+                // Modo Mover
+                var oldFullKey = source.FullKey;
+                var newFullKey = string.IsNullOrWhiteSpace(targetFolder) ? targetKey : $"{targetFolder}:{targetKey}";
+
+                if (existingCollision != null)
+                {
+                    if (!overwrite)
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    var targetIdx = _secrets.IndexOf(existingCollision);
+                    _secrets[targetIdx] = existingCollision with
+                    {
+                        Value = source.Value,
+                        Description = source.Description,
+                        Environment = source.Environment,
+                        Tags = source.Tags != null ? new List<string>(source.Tags) : null,
+                        ModifiedAt = DateTime.Now
+                    };
+                    _secrets.Remove(source);
+                    overwritten++;
+                    processed++;
+                }
+                else
+                {
+                    var srcIdx = _secrets.IndexOf(source);
+                    if (srcIdx < 0) continue;
+
+                    _secrets[srcIdx] = source with
+                    {
+                        Folder = targetFolder,
+                        ModifiedAt = DateTime.Now
+                    };
+                    processed++;
+                }
+
+                // Sincronizar API Keys vinculadas por clave individual
+                foreach (var key in _apiKeys)
+                {
+                    var allowed = key.Permissions.AllowedSecrets;
+                    if (allowed != null &&
+                        (allowed.Contains(oldFullKey, StringComparer.OrdinalIgnoreCase) ||
+                         (string.IsNullOrWhiteSpace(source.Folder) && allowed.Contains(source.Key, StringComparer.OrdinalIgnoreCase))))
+                    {
+                        allowed.RemoveAll(k =>
+                            k.Equals(oldFullKey, StringComparison.OrdinalIgnoreCase) ||
+                            (string.IsNullOrWhiteSpace(source.Folder) && k.Equals(source.Key, StringComparison.OrdinalIgnoreCase)));
+
+                        if (!allowed.Contains(newFullKey, StringComparer.OrdinalIgnoreCase))
+                        {
+                            allowed.Add(newFullKey);
+                        }
+                        apiKeysModified = true;
+                    }
+                }
             }
         }
 
-        await SaveSecretsAsync();
-        if (apiKeysModified)
+        if (processed > 0)
         {
-            await SaveApiKeysAsync();
+            await SaveSecretsAsync();
+            if (apiKeysModified)
+            {
+                await SaveApiKeysAsync();
+            }
+
+            UpdateSecretCount();
+            if (Application.Current is App app)
+            {
+                app.UpdateSecretCount(_secrets.Count);
+            }
         }
 
         pnlMoveDialog.Visibility = Visibility.Collapsed;
-        _movingSecret = null;
+        _transferTargets = [];
 
         RefreshFolders();
         RefreshList();
 
-        NotificationService.ShowSuccess("Secreto Movido",
-            $"Secreto movido a '{targetFolder ?? "Sin carpeta"}'. Permisos de API Keys actualizados.", 4);
+        var folderLabel = targetFolder ?? "Sin carpeta / Raíz";
+        var actionTitle = _isCopyTransfer ? "Secretos Copiados" : "Secretos Movidos";
+        var verb = _isCopyTransfer ? "copiado(s)" : "movido(s)";
+
+        if (processed == 0)
+        {
+            NotificationService.ShowWarning(actionTitle,
+                $"No se realizaron cambios ({skipped} omitido(s) por existir ya en '{folderLabel}').", 4);
+        }
+        else
+        {
+            var details = $"{processed} secreto(s) {verb} a '{folderLabel}'.";
+            if (overwritten > 0) details += $" {overwritten} sobrescrito(s).";
+            if (skipped > 0) details += $" {skipped} omitido(s).";
+            NotificationService.ShowSuccess(actionTitle, details, 4);
+        }
     }
 
     #endregion

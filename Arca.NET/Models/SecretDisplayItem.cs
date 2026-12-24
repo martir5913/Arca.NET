@@ -7,6 +7,7 @@ namespace Arca.NET.Models;
 public class SecretDisplayItem : INotifyPropertyChanged
 {
     private bool _isRevealed;
+    private bool _isSelected;
 
     public SecretEntry Secret { get; }
 
@@ -20,6 +21,19 @@ public class SecretDisplayItem : INotifyPropertyChanged
     public DateTime CreatedAt => Secret.CreatedAt;
     public DateTime? ModifiedAt => Secret.ModifiedAt;
     public string FullKey => Secret.FullKey;
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected != value)
+            {
+                _isSelected = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+            }
+        }
+    }
 
     public bool IsRevealed
     {

@@ -510,12 +510,57 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- Folder Active Header & Info -->
+                <!-- Folder Active Header & Bulk Actions -->
                 <Grid Grid.Row="0" Margin="2,0,0,10">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox x:Name="chkSelectAllSecrets"
+                                  VerticalAlignment="Center"
+                                  Margin="0,0,10,0"
+                                  ToolTip="{DynamicResource Bulk_SelectAll}"
+                                  Click="SelectAllSecretsCheckBox_Click"/>
                         <TextBlock x:Name="txtActiveFolderTitle" Text="📁 Todos los secretos" FontSize="17" FontWeight="Bold" Foreground="#ffffff"/>
                         <TextBlock x:Name="txtActiveFolderSubtitle" Text="(0 secretos)" FontSize="12" Foreground="#8e9bb0" Margin="8,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
+
+                    <Border x:Name="pnlBulkActions"
+                            Grid.Column="1"
+                            Background="#16213e"
+                            BorderBrush="#223354"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="8,4"
+                            Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="txtBulkSelectedCount"
+                                       Text="0 seleccionados"
+                                       Foreground="#4ecdc4"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,0"/>
+                            <Button Content="{DynamicResource Bulk_CopyToFolder}"
+                                    Style="{StaticResource ToolbarButton}"
+                                    Padding="8,4" FontSize="11" Margin="0,0,4,0"
+                                    Click="BulkCopySecretsButton_Click"
+                                    ToolTip="Copiar los secretos seleccionados a otra carpeta"/>
+                            <Button Content="{DynamicResource Bulk_MoveToFolder}"
+                                    Style="{StaticResource ToolbarButton}"
+                                    Padding="8,4" FontSize="11" Margin="0,0,4,0"
+                                    Click="BulkMoveSecretsButton_Click"
+                                    ToolTip="Mover los secretos seleccionados a otra carpeta"/>
+                            <Button Content="{DynamicResource Bulk_ClearSelection}"
+                                    Style="{StaticResource IconButton}"
+                                    Foreground="#94a3b8"
+                                    Padding="6,4" FontSize="11"
+                                    Click="ClearSecretSelectionButton_Click"
+                                    ToolTip="Limpiar selección"/>
+                        </StackPanel>
+                    </Border>
                 </Grid>
 
                 <!-- Empty State Banner -->
@@ -537,11 +582,19 @@
                                 <Border Background="#16213e" CornerRadius="8" Margin="0,0,0,10" Padding="15" BorderBrush="#0f3460" BorderThickness="1">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
 
-                                        <StackPanel>
+                                        <CheckBox Grid.Column="0"
+                                                  IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,12,0"
+                                                  Click="SecretSelectionCheckBox_Click"
+                                                  ToolTip="Seleccionar para copiar o mover en lote"/>
+
+                                        <StackPanel Grid.Column="1">
                                             <!-- Badges: Folder & Environment -->
                                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                                 <Border Background="#2a2a4e" CornerRadius="4" Padding="6,2" Margin="0,0,6,0" Visibility="{Binding FolderVisibility}">
@@ -571,9 +624,10 @@
                                         </StackPanel>
 
                                         <!-- Action Buttons with High Contrast -->
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                             <Button Content="{Binding RevealIcon}" Style="{StaticResource CardActionButton}" Click="ToggleRevealSecretButton_Click" ToolTip="Mostrar/Ocultar valor" Tag="{Binding}"/>
                                             <Button Content="📋" Style="{StaticResource CardActionButton}" Click="CopyValueButton_Click" ToolTip="Copiar valor" Tag="{Binding Value}"/>
+                                            <Button Content="📑" Style="{StaticResource CardActionButton}" Click="QuickCopySecretButton_Click" ToolTip="{DynamicResource Card_Action_CopyToFolder}" Tag="{Binding}"/>
                                             <Button Content="📁" Style="{StaticResource CardActionButton}" Click="QuickMoveSecretButton_Click" ToolTip="Mover a otra carpeta" Tag="{Binding}"/>
                                             <Button Content="✏️" Style="{StaticResource CardActionButton}" Click="EditSecretButton_Click" ToolTip="Editar" Tag="{Binding}"/>
                                             <Button Content="🗑️" Style="{StaticResource CardActionButton}" Click="DeleteSecretButton_Click" ToolTip="Eliminar" Tag="{Binding Id}"/>
@@ -693,24 +747,27 @@
             </Border>
         </Border>
 
-        <!-- Quick Move Secret Dialog -->
+        <!-- Quick Move / Copy Secret Dialog (Single & Bulk) -->
         <Border x:Name="pnlMoveDialog"
                 Grid.RowSpan="4"
                 Background="#CC000000"
                 Visibility="Collapsed">
             <Border Background="#1a1a2e"
                     CornerRadius="8"
-                    Width="440"
+                    Width="470"
                     VerticalAlignment="Center"
                     HorizontalAlignment="Center"
-                    Padding="25">
+                    Padding="25"
+                    BorderBrush="#2E3646"
+                    BorderThickness="1">
                 <StackPanel>
-                                        <Grid Margin="0,0,0,12">
+                    <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="📁 Mover Secreto a otra Carpeta"
+                        <TextBlock x:Name="txtMoveDialogTitle"
+                                   Text="📁 Mover Secreto a otra Carpeta"
                                    FontSize="18" FontWeight="Bold"
                                    Foreground="#4ecdc4"
                                    VerticalAlignment="Center"/>
@@ -722,16 +779,32 @@
                                 ToolTip="Cerrar (Esc)"/>
                     </Grid>
 
-                    <TextBlock x:Name="txtMoveSecretName" Text="Secreto: ..." Foreground="#e8e8e8" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,15"/>
+                    <TextBlock x:Name="txtMoveSecretName" Text="Secreto: ..." Foreground="#e8e8e8" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,14" TextWrapping="Wrap"/>
 
-                    <TextBlock Text="Selecciona o escribe la nueva carpeta de destino:" Foreground="#aaa" FontSize="12" Margin="0,0,0,5"/>
+                    <TextBlock Text="Selecciona o escribe la carpeta de destino (vacío = Sin carpeta / Raíz):" Foreground="#aaa" FontSize="12" Margin="0,0,0,5"/>
                     <ComboBox x:Name="cmbMoveTargetFolder"
                               IsEditable="True"
                               Style="{StaticResource ModernComboBox}"
-                              Margin="0,0,0,15"/>
+                              Margin="0,0,0,12"/>
+
+                    <!-- Optional Rename Key when copying a single secret -->
+                    <StackPanel x:Name="pnlCopyNewKey" Visibility="Collapsed" Margin="0,0,0,12">
+                        <TextBlock Text="{DynamicResource Transfer_NewKeyLabel}" Foreground="#aaa" FontSize="12" Margin="0,0,0,5"/>
+                        <TextBox x:Name="txtCopyTargetKey"
+                                 Style="{StaticResource ModernTextBox}"
+                                 Tag="Mantener el mismo nombre o escribir una nueva clave..."/>
+                    </StackPanel>
+
+                    <CheckBox x:Name="chkOverwriteTargetOnTransfer"
+                              Content="{DynamicResource Transfer_OverwriteOption}"
+                              Foreground="#cbd5e1"
+                              FontSize="11"
+                              Margin="0,0,0,14"
+                              IsChecked="False"/>
 
                     <Border Background="#0f3460" CornerRadius="4" Padding="10" Margin="0,0,0,15">
-                        <TextBlock Text="ℹ️ Nota: Si este secreto tiene API Keys vinculadas, los permisos se actualizarán automáticamente a la nueva ruta." 
+                        <TextBlock x:Name="txtMoveInfoNote"
+                                   Text="ℹ️ Nota: Si este secreto tiene API Keys vinculadas, los permisos se actualizarán automáticamente a la nueva ruta."
                                    Foreground="#8e9bb0" FontSize="11" TextWrapping="Wrap"/>
                     </Border>
 
@@ -740,7 +813,8 @@
                                 Style="{StaticResource IconButton}"
                                 Padding="12,8"
                                 Click="CancelMoveDialog_Click"/>
-                        <Button Content="Mover Secreto"
+                        <Button x:Name="btnConfirmTransfer"
+                                Content="Mover Secreto"
                                 Style="{StaticResource PrimaryButton}"
                                 Margin="10,0,0,0"
                                 Click="ConfirmMoveSecret_Click"/>
