@@ -3,8 +3,8 @@
                     xmlns:system="clr-namespace:System;assembly=mscorlib">
 
     <!-- Header & Navigation -->
-    <system:String x:Key="App_Title">Arca - Vault Manager</system:String>
-    <system:String x:Key="Header_Tagline">Vault Manager</system:String>
+    <system:String x:Key="App_Title">Arca - Gestor de Baúl</system:String>
+    <system:String x:Key="Header_Tagline">Gestor de Baúl</system:String>
     <system:String x:Key="Btn_Settings">⚙️ Ajustes</system:String>
     <system:String x:Key="Btn_Lock">🔒 Bloquear</system:String>
     <system:String x:Key="Search_Placeholder">🔍 Buscar secretos por clave, valor, entorno o tag...</system:String>
@@ -12,6 +12,28 @@
     <system:String x:Key="Btn_Audit">📋 Auditoría</system:String>
     <system:String x:Key="Btn_ApiKeys">🔑 API Keys</system:String>
     <system:String x:Key="Btn_NewSecret">➕ Nuevo Secreto</system:String>
+    <system:String x:Key="Tooltip_About">Acerca de Arca.NET</system:String>
+    <system:String x:Key="Tooltip_Settings">Configuración general, seguridad y respaldos</system:String>
+    <system:String x:Key="Tooltip_Lock">Bloquear Baúl</system:String>
+    <system:String x:Key="Tooltip_Backup">Exportar o Importar baúl</system:String>
+    <system:String x:Key="Tooltip_Audit">Ver registro de accesos</system:String>
+    <system:String x:Key="Tooltip_ApiKeys">Gestionar API Keys por Proyecto o Secreto</system:String>
+    <system:String x:Key="Tooltip_CloseEsc">Cerrar (Esc)</system:String>
+
+    <!-- Login Window -->
+    <system:String x:Key="Login_Tagline">Gestor Seguro de Secretos</system:String>
+    <system:String x:Key="Login_MasterPassword">Contraseña Maestra</system:String>
+    <system:String x:Key="Login_UnlockVault">Desbloquear Baúl</system:String>
+    <system:String x:Key="Login_NoVaultMessage">No se encontró ningún baúl. Crea uno nuevo o abre un baúl existente.</system:String>
+    <system:String x:Key="Login_CreateNewVault">Crear Nuevo Baúl</system:String>
+    <system:String x:Key="Login_OpenExistingVault">Abrir Baúl Existente...</system:String>
+    <system:String x:Key="Login_NewMasterPassword">Nueva Contraseña Maestra</system:String>
+    <system:String x:Key="Login_ConfirmPassword">Confirmar Contraseña</system:String>
+    <system:String x:Key="Login_CreateVaultBtn">🔒 Crear Baúl</system:String>
+    <system:String x:Key="Login_BackBtn">← Volver</system:String>
+    <system:String x:Key="Login_WarningTitle">⚠️ Importante</system:String>
+    <system:String x:Key="Login_WarningBody">Esta contraseña no se puede recuperar. Si la olvidas, tus datos se perderán de forma permanente.</system:String>
+    <system:String x:Key="Login_Processing">Procesando...</system:String>
 
     <!-- Sidebar Explorer -->
     <system:String x:Key="Sidebar_Title">PROYECTOS / CARPETAS</system:String>
@@ -31,19 +53,24 @@
     <system:String x:Key="Status_VaultActive">Baúl activo - Servidor SDK listo</system:String>
     <system:String x:Key="Status_NoApiKeys">(Sin API Keys - Crea una para autorizar apps)</system:String>
 
-    <!-- Card Actions -->
-    <system:String x:Key="Card_Action_Toggle">Ver/Ocultar valor</system:String>
+    <!-- Card Actions & Bulk Selection -->
+    <system:String x:Key="Card_Value_Label">Valor: </system:String>
+    <system:String x:Key="Card_Select_Tooltip">Seleccionar para copiar o mover en lote</system:String>
+    <system:String x:Key="Card_Action_Toggle">Mostrar/Ocultar valor</system:String>
     <system:String x:Key="Card_Action_Copy">Copiar valor</system:String>
     <system:String x:Key="Card_Action_CopyToFolder">Copiar secreto a otra carpeta</system:String>
     <system:String x:Key="Card_Action_Move">Mover secreto a otra carpeta</system:String>
+    <system:String x:Key="Card_Action_Edit">Editar secreto</system:String>
+    <system:String x:Key="Card_Action_Delete">Eliminar secreto</system:String>
     <system:String x:Key="Bulk_SelectAll">Seleccionar todos</system:String>
+    <system:String x:Key="Bulk_Selected_Singular">1 seleccionado</system:String>
+    <system:String x:Key="Bulk_Selected_Plural">{0} seleccionados</system:String>
     <system:String x:Key="Bulk_CopyToFolder">📑 Copiar a carpeta</system:String>
     <system:String x:Key="Bulk_MoveToFolder">📁 Mover a carpeta</system:String>
     <system:String x:Key="Bulk_ClearSelection">✕ Limpiar</system:String>
-    <system:String x:Key="Transfer_OverwriteOption">Sobrescribir si ya existe la misma clave en la carpeta destino</system:String>
-    <system:String x:Key="Transfer_NewKeyLabel">Nombre de clave en destino (opcional):</system:String>
-    <system:String x:Key="Card_Action_Edit">Editar secreto</system:String>
-    <system:String x:Key="Card_Action_Delete">Eliminar secreto</system:String>
+    <system:String x:Key="Bulk_Copy_Tooltip">Copiar los secretos seleccionados a otra carpeta</system:String>
+    <system:String x:Key="Bulk_Move_Tooltip">Mover los secretos seleccionados a otra carpeta</system:String>
+    <system:String x:Key="Bulk_Clear_Tooltip">Limpiar selección</system:String>
 
     <!-- Add/Edit Secret Dialog -->
     <system:String x:Key="Dialog_AddSecret_Title">Agregar Secreto</system:String>
@@ -51,7 +78,7 @@
     <system:String x:Key="Dialog_Folder_Label">Carpeta / Proyecto (Opcional)</system:String>
     <system:String x:Key="Dialog_Key_Label">Clave (Nombre del Secreto)</system:String>
     <system:String x:Key="Dialog_Key_Placeholder">Ej: ConnectionStrings:cadena, JwtSettings:SecretKey...</system:String>
-    <system:String x:Key="Dialog_Templates_Label">Plantillas:</system:String>
+    <system:String x:Key="Dialog_Templates_Label">Plantillas: </system:String>
     <system:String x:Key="Dialog_Value_Label">Valor del Secreto</system:String>
     <system:String x:Key="Dialog_Value_Placeholder">Valor confidencial del secreto...</system:String>
     <system:String x:Key="Dialog_GenPassword_Tooltip">Generar contraseña segura</system:String>
@@ -64,10 +91,26 @@
     <system:String x:Key="Btn_Save">💾 Guardar</system:String>
     <system:String x:Key="Btn_Close">Cerrar</system:String>
 
-    <!-- Move Secret Dialog -->
+    <!-- Move / Copy Secret Dialog -->
     <system:String x:Key="Move_Title">📁 Mover Secreto a otra Carpeta</system:String>
-    <system:String x:Key="Move_Prompt">Selecciona o escribe la nueva carpeta de destino:</system:String>
+    <system:String x:Key="Move_Prompt">Selecciona o escribe la carpeta de destino (vacío = Sin carpeta / Raíz):</system:String>
     <system:String x:Key="Btn_ConfirmMove">Mover Secreto</system:String>
+    <system:String x:Key="Transfer_Title_MoveSingle">📁 Mover Secreto a otra Carpeta</system:String>
+    <system:String x:Key="Transfer_Title_MoveBulk">📁 Mover {0} Secretos a otra Carpeta</system:String>
+    <system:String x:Key="Transfer_Title_CopySingle">📑 Copiar Secreto a otra Carpeta</system:String>
+    <system:String x:Key="Transfer_Title_CopyBulk">📑 Copiar {0} Secretos a otra Carpeta</system:String>
+    <system:String x:Key="Transfer_Btn_MoveSingle">Mover Secreto</system:String>
+    <system:String x:Key="Transfer_Btn_MoveBulk">Mover ({0})</system:String>
+    <system:String x:Key="Transfer_Btn_CopySingle">Copiar Secreto</system:String>
+    <system:String x:Key="Transfer_Btn_CopyBulk">Copiar ({0})</system:String>
+    <system:String x:Key="Transfer_Note_Move">ℹ️ Nota: Si algún secreto tiene API Keys vinculadas por clave individual, sus permisos se actualizarán automáticamente a la nueva ruta.</system:String>
+    <system:String x:Key="Transfer_Note_Copy">ℹ️ Nota: El secreto original permanece intacto. Las copias en la carpeta destino heredarán los permisos de las API Keys autorizadas para dicha carpeta.</system:String>
+    <system:String x:Key="Transfer_SecretSummary">Secreto: {0} (Actual: {1})</system:String>
+    <system:String x:Key="Transfer_BulkSummary">Secretos seleccionados ({0}): {1}</system:String>
+    <system:String x:Key="Transfer_MoreSuffix"> (+{0} más)</system:String>
+    <system:String x:Key="Transfer_OverwriteOption">Sobrescribir si ya existe la misma clave en la carpeta destino</system:String>
+    <system:String x:Key="Transfer_NewKeyLabel">Nombre de clave en destino (opcional):</system:String>
+    <system:String x:Key="Transfer_NewKey_Placeholder">Mantener el mismo nombre o escribir una nueva clave...</system:String>
 
     <!-- New Folder Dialog -->
     <system:String x:Key="Folder_Dialog_Title">Nueva Carpeta / Proyecto</system:String>
@@ -92,9 +135,11 @@
     <system:String x:Key="ApiKeys_Filter_Label">🔍 Filtrar proyectos o secretos:</system:String>
     <system:String x:Key="ApiKeys_Filter_Placeholder">Escribe para filtrar (ej: SAP, ConnectionStrings, JWT)...</system:String>
     <system:String x:Key="ApiKeys_CanList">Permitir listar secretos disponibles en el SDK (ListKeys)</system:String>
+    <system:String x:Key="ApiKeys_AllowedWindowsUsers_Label">Restringir a cuentas Windows / IIS AppPool (opcional, separadas por coma):</system:String>
+    <system:String x:Key="ApiKeys_AllowedWindowsUsers_Placeholder">Ej: IIS APPPOOL\PortalPagos, NT AUTHORITY\NETWORK SERVICE (vacío = cualquiera en ACL)</system:String>
     <system:String x:Key="Btn_GenerateApiKey">🔑 Generar API Key</system:String>
     <system:String x:Key="ApiKeys_Existing_Title">API Keys Existentes:</system:String>
-    <system:String x:Key="ApiKeys_LastUsed">Último uso:</system:String>
+    <system:String x:Key="ApiKeys_LastUsed">Último uso: </system:String>
     <system:String x:Key="ApiKeys_NeverUsed">Nunca</system:String>
     <system:String x:Key="ApiKeys_Btn_View">Ver</system:String>
     <system:String x:Key="ApiKeys_Btn_Revoke">Revocar</system:String>
@@ -131,26 +176,49 @@
 
     <!-- Settings Dialog -->
     <system:String x:Key="Settings_Title">⚙️ Ajustes y Preferencias</system:String>
-    <system:String x:Key="Settings_Subtitle">Configura el idioma, respaldos automáticos, ubicaciones y comportamiento general.</system:String>
+    <system:String x:Key="Settings_Subtitle">Configura el idioma, respaldos automáticos, seguridad IPC y comportamiento general.</system:String>
     <system:String x:Key="Settings_Language_Section">🌐 Idioma / Language</system:String>
     <system:String x:Key="Settings_Language_Label">Idioma de la interfaz:</system:String>
     <system:String x:Key="Settings_AutoBackup_Section">🛡️ Respaldos Automáticos (Auto-Backups)</system:String>
     <system:String x:Key="Settings_AutoBackup_Enable">Habilitar respaldos automáticos en segundo plano</system:String>
     <system:String x:Key="Settings_AutoBackup_Interval">Frecuencia de Respaldo:</system:String>
+    <system:String x:Key="Settings_Interval_1h">Cada 1 hora</system:String>
+    <system:String x:Key="Settings_Interval_3h">Cada 3 horas</system:String>
+    <system:String x:Key="Settings_Interval_6h">Cada 6 horas (Recomendado)</system:String>
+    <system:String x:Key="Settings_Interval_12h">Cada 12 horas</system:String>
+    <system:String x:Key="Settings_Interval_24h">Cada 24 horas</system:String>
     <system:String x:Key="Settings_AutoBackup_Snapshots">Instantáneas a conservar:</system:String>
+    <system:String x:Key="Settings_Snapshots_5">5 instantáneas</system:String>
+    <system:String x:Key="Settings_Snapshots_10">10 instantáneas</system:String>
+    <system:String x:Key="Settings_Snapshots_15">15 instantáneas (Por defecto)</system:String>
+    <system:String x:Key="Settings_Snapshots_30">30 instantáneas</system:String>
+    <system:String x:Key="Settings_Snapshots_50">50 instantáneas</system:String>
     <system:String x:Key="Settings_AutoBackup_Folder">Carpeta de Almacenamiento de Respaldos:</system:String>
+    <system:String x:Key="Settings_BackupDir_Placeholder">Por defecto: %LOCALAPPDATA%\Arca\Backups</system:String>
     <system:String x:Key="Settings_Export_Section">📦 Exportación de Baúl (.arcavault)</system:String>
     <system:String x:Key="Settings_Export_Folder">Carpeta predeterminada para guardar exportaciones:</system:String>
+    <system:String x:Key="Settings_ExportDir_Placeholder">Por defecto: Carpeta de Documentos del usuario</system:String>
     <system:String x:Key="Settings_Behavior_Section">🖥️ Comportamiento del Sistema</system:String>
     <system:String x:Key="Settings_MinimizeTray">Minimizar a la bandeja del sistema (System Tray) al cerrar</system:String>
     <system:String x:Key="Settings_AuditLog">Habilitar registro y monitoreo de auditoría en tiempo real</system:String>
     <system:String x:Key="Settings_Security_Section">🔐 Seguridad, IPC e IIS (Named Pipes)</system:String>
     <system:String x:Key="Settings_AllowIisPipe">Permitir acceso a sitios IIS (grupo IIS_IUSRS) en el Named Pipe</system:String>
     <system:String x:Key="Settings_AdditionalAccounts_Label">Cuentas o grupos Windows adicionales autorizados en el pipe (separados por coma):</system:String>
+    <system:String x:Key="Settings_AdditionalAccounts_Placeholder">Ej: NT AUTHORITY\NETWORK SERVICE, IIS APPPOOL\MiSitio, DOMINIO\GrupoApps</system:String>
     <system:String x:Key="Settings_SingleServerInstance">Modo servidor único por máquina (evita doble instancia en sesiones RDP; requiere reiniciar)</system:String>
     <system:String x:Key="Settings_ClipboardClear_Label">Limpieza automática del portapapeles:</system:String>
+    <system:String x:Key="Settings_Clip_Off">Desactivado</system:String>
+    <system:String x:Key="Settings_Clip_15s">15 segundos</system:String>
+    <system:String x:Key="Settings_Clip_30s">30 segundos (Recomendado)</system:String>
+    <system:String x:Key="Settings_Clip_60s">60 segundos</system:String>
+    <system:String x:Key="Settings_Clip_120s">120 segundos</system:String>
     <system:String x:Key="Settings_AuditRetention_Label">Retención de logs de auditoría:</system:String>
-    <system:String x:Key="ApiKeys_AllowedWindowsUsers_Label">Restringir a cuentas Windows / IIS AppPool (opcional, separadas por coma):</system:String>
+    <system:String x:Key="Settings_Ret_30d">30 días</system:String>
+    <system:String x:Key="Settings_Ret_60d">60 días</system:String>
+    <system:String x:Key="Settings_Ret_90d">90 días (Recomendado)</system:String>
+    <system:String x:Key="Settings_Ret_180d">180 días</system:String>
+    <system:String x:Key="Settings_Ret_365d">365 días</system:String>
+    <system:String x:Key="Settings_Ret_Unlimited">Sin límite</system:String>
     <system:String x:Key="Btn_Browse">📁 Examinar...</system:String>
     <system:String x:Key="Btn_SaveSettings">💾 Guardar Ajustes</system:String>
 
@@ -161,6 +229,7 @@
     <system:String x:Key="About_Security_Title">Arquitectura y Seguridad</system:String>
     <system:String x:Key="About_Security_Desc">Cifrado de grado militar con Argon2id + AES-256-GCM. Comunicación local inter-proceso con Named Pipes (&lt;1ms) en memoria, sin abrir puertos de red (100% Air-Gapped).</system:String>
     <system:String x:Key="About_Developer_Title">Desarrollador y Contacto</system:String>
+    <system:String x:Key="About_Author_Label">Autor / Dev:</system:String>
     <system:String x:Key="About_Dev_Name">Ing. Fredy Martir</system:String>
     <system:String x:Key="About_Dev_Role">Desarrollador / Arquitecto de Software</system:String>
     <system:String x:Key="About_Dev_Email">martir.dev@gmail.com</system:String>
@@ -168,5 +237,7 @@
     <system:String x:Key="About_Btn_OpenRepo">🌐 Ver Repositorio en GitHub</system:String>
     <system:String x:Key="About_Btn_CopyRepo">📋 Copiar Link</system:String>
     <system:String x:Key="About_Btn_SendEmail">✉️ Enviar Correo</system:String>
+    <system:String x:Key="About_License_Title">📜 Licencia y Ecosistema</system:String>
+    <system:String x:Key="About_License_Desc">Arca.NET Suite &amp; Arca.SDK están licenciados bajo Open Source MIT License.&#x0a;Compatible con .NET 10, .NET 8, .NET 6 y .NET Framework 4.8+</system:String>
 
 </ResourceDictionary>

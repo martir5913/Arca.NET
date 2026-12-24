@@ -125,6 +125,7 @@ public partial class MainWindow : Window
         DialogService.Initialize(dialogContainer);
 
         LoadKnownFolders();
+        UpdateActiveFolderTitle();
         await LoadSecretsAsync();
         var apiKeysLoaded = await LoadApiKeysAsync();
 
@@ -363,8 +364,25 @@ public partial class MainWindow : Window
     {
         UpdateSecretCount();
         RefreshFolders();
+        UpdateActiveFolderTitle();
         RefreshList();
         UpdateStatusBar();
+    }
+
+    private void UpdateActiveFolderTitle()
+    {
+        if (_currentFolderKey == null)
+        {
+            txtActiveFolderTitle.Text = $"📁 {LocalizationService.GetString("Folder_All", "Todos los secretos")}";
+        }
+        else if (_currentFolderKey == "")
+        {
+            txtActiveFolderTitle.Text = $"📂 {LocalizationService.GetString("Folder_NoFolder", "Sin carpeta / Raíz")}";
+        }
+        else
+        {
+            txtActiveFolderTitle.Text = $"🗂️ {_currentFolderKey}";
+        }
     }
 
     private void UpdateSecretCount()
@@ -438,19 +456,7 @@ public partial class MainWindow : Window
                 f.IsSelected = f == item;
             }
 
-            if (item.FolderKey == null)
-            {
-                txtActiveFolderTitle.Text = "📁 Todos los secretos";
-            }
-            else if (item.FolderKey == "")
-            {
-                txtActiveFolderTitle.Text = "📂 Sin carpeta / Raíz";
-            }
-            else
-            {
-                txtActiveFolderTitle.Text = $"🗂️ {item.Name}";
-            }
-
+            UpdateActiveFolderTitle();
             RefreshList();
         }
     }
@@ -485,7 +491,7 @@ public partial class MainWindow : Window
             if (string.Equals(_currentFolderKey, folder.FolderKey, StringComparison.OrdinalIgnoreCase))
             {
                 _currentFolderKey = null;
-                txtActiveFolderTitle.Text = "📁 Todos los secretos";
+                UpdateActiveFolderTitle();
             }
 
             RefreshFolders();
@@ -527,7 +533,10 @@ public partial class MainWindow : Window
         _displaySecrets = new ObservableCollection<SecretDisplayItem>(list);
         lstSecrets.ItemsSource = _displaySecrets;
 
-        txtActiveFolderSubtitle.Text = $"({_displaySecrets.Count} secreto{(_displaySecrets.Count != 1 ? "s" : "")})";
+        var unit = _displaySecrets.Count == 1
+            ? LocalizationService.GetString("Status_SecretSingular", "secreto")
+            : LocalizationService.GetString("Status_SecretPlural", "secretos");
+        txtActiveFolderSubtitle.Text = $"({_displaySecrets.Count} {unit})";
         UpdateBulkSelectionUi();
 
         // Mostrar estado vacio si aplica
@@ -606,7 +615,7 @@ public partial class MainWindow : Window
     private void AddSecretButton_Click(object sender, RoutedEventArgs e)
     {
         _editingSecret = null;
-        txtDialogTitle.Text = "Agregar Nuevo Secreto";
+        txtDialogTitle.Text = LocalizationService.GetString("Dialog_AddSecret_Title", "Agregar Secreto");
         txtSecretKey.Text = "";
         txtSecretValue.Text = "";
         txtSecretDescription.Text = "";
@@ -632,7 +641,7 @@ public partial class MainWindow : Window
         if (target != null)
         {
             _editingSecret = target;
-            txtDialogTitle.Text = "Editar Secreto";
+            txtDialogTitle.Text = LocalizationService.GetString("Dialog_EditSecret_Title", "Editar Secreto");
             txtSecretKey.Text = target.Key;
             txtSecretValue.Text = target.Value;
             txtSecretDescription.Text = target.Description ?? "";
@@ -676,8 +685,8 @@ public partial class MainWindow : Window
         {
             pnlBulkActions.Visibility = selectedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
             txtBulkSelectedCount.Text = selectedCount == 1
-                ? "1 seleccionado"
-                : $"{selectedCount} seleccionados";
+                ? LocalizationService.GetString("Bulk_Selected_Singular", "1 seleccionado")
+                : string.Format(LocalizationService.GetString("Bulk_Selected_Plural", "{0} seleccionados"), selectedCount);
         }
     }
 
@@ -759,24 +768,34 @@ public partial class MainWindow : Window
         if (isCopy)
         {
             txtMoveDialogTitle.Text = isSingle
-                ? "📑 Copiar Secreto a otra Carpeta"
-                : $"📑 Copiar {targets.Count} Secretos a otra Carpeta";
-            btnConfirmTransfer.Content = isSingle ? "Copiar Secreto" : $"Copiar ({targets.Count})";
-            txtMoveInfoNote.Text = "ℹ️ Nota: El secreto original permanece intacto. Las copias en la carpeta destino heredarán los permisos de las API Keys autorizadas para dicha carpeta.";
+                ? LocalizationService.GetString("Transfer_Title_CopySingle", "📑 Copiar Secreto a otra Carpeta")
+                : string.Format(LocalizationService.GetString("Transfer_Title_CopyBulk", "📑 Copiar {0} Secretos a otra Carpeta"), targets.Count);
+            btnConfirmTransfer.Content = isSingle
+                ? LocalizationService.GetString("Transfer_Btn_CopySingle", "Copiar Secreto")
+                : string.Format(LocalizationService.GetString("Transfer_Btn_CopyBulk", "Copiar ({0})"), targets.Count);
+            txtMoveInfoNote.Text = LocalizationService.GetString("Transfer_Note_Copy",
+                "ℹ️ Nota: El secreto original permanece intacto. Las copias en la carpeta destino heredarán los permisos de las API Keys autorizadas para dicha carpeta.");
         }
         else
         {
             txtMoveDialogTitle.Text = isSingle
-                ? "📁 Mover Secreto a otra Carpeta"
-                : $"📁 Mover {targets.Count} Secretos a otra Carpeta";
-            btnConfirmTransfer.Content = isSingle ? "Mover Secreto" : $"Mover ({targets.Count})";
-            txtMoveInfoNote.Text = "ℹ️ Nota: Si algún secreto tiene API Keys vinculadas por clave individual, sus permisos se actualizarán automáticamente a la nueva ruta.";
+                ? LocalizationService.GetString("Transfer_Title_MoveSingle", "📁 Mover Secreto a otra Carpeta")
+                : string.Format(LocalizationService.GetString("Transfer_Title_MoveBulk", "📁 Mover {0} Secretos a otra Carpeta"), targets.Count);
+            btnConfirmTransfer.Content = isSingle
+                ? LocalizationService.GetString("Transfer_Btn_MoveSingle", "Mover Secreto")
+                : string.Format(LocalizationService.GetString("Transfer_Btn_MoveBulk", "Mover ({0})"), targets.Count);
+            txtMoveInfoNote.Text = LocalizationService.GetString("Transfer_Note_Move",
+                "ℹ️ Nota: Si algún secreto tiene API Keys vinculadas por clave individual, sus permisos se actualizarán automáticamente a la nueva ruta.");
         }
 
         if (isSingle)
         {
             var single = targets[0];
-            txtMoveSecretName.Text = $"Secreto: {single.Key} (Actual: {single.Folder ?? "Sin carpeta / Raíz"})";
+            var currentFolderLabel = single.Folder ?? LocalizationService.GetString("Folder_NoFolder", "Sin carpeta / Raíz");
+            txtMoveSecretName.Text = string.Format(
+                LocalizationService.GetString("Transfer_SecretSummary", "Secreto: {0} (Actual: {1})"),
+                single.Key,
+                currentFolderLabel);
             PopulateFolderComboBox(cmbMoveTargetFolder, single.Folder);
 
             if (isCopy)
@@ -793,8 +812,13 @@ public partial class MainWindow : Window
         else
         {
             var preview = string.Join(", ", targets.Take(3).Select(s => s.Key));
-            var more = targets.Count > 3 ? $" (+{targets.Count - 3} más)" : "";
-            txtMoveSecretName.Text = $"Secretos seleccionados ({targets.Count}): {preview}{more}";
+            var more = targets.Count > 3
+                ? string.Format(LocalizationService.GetString("Transfer_MoreSuffix", " (+{0} más)"), targets.Count - 3)
+                : "";
+            txtMoveSecretName.Text = string.Format(
+                LocalizationService.GetString("Transfer_BulkSummary", "Secretos seleccionados ({0}): {1}"),
+                targets.Count,
+                preview + more);
             PopulateFolderComboBox(cmbMoveTargetFolder, null);
             txtCopyTargetKey.Text = "";
             pnlCopyNewKey.Visibility = Visibility.Collapsed;
@@ -1139,8 +1163,8 @@ public partial class MainWindow : Window
 
         var description = txtSecretDescription.Text.Trim();
         var selectedEnvItem = cmbSecretEnvironment.SelectedItem as ComboBoxItem;
-        var environment = selectedEnvItem != null && selectedEnvItem.Content.ToString() != "(Sin entorno)"
-            ? selectedEnvItem.Content.ToString()
+        var environment = cmbSecretEnvironment.SelectedIndex > 0 && selectedEnvItem != null
+            ? selectedEnvItem.Content?.ToString()
             : null;
 
         if (string.IsNullOrWhiteSpace(key))
