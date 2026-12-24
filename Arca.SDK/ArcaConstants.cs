@@ -3,6 +3,7 @@ namespace Arca.SDK;
 internal static class ArcaConstants
 {
     public const string PipeName = "arca-vault";
+    public const string ServicePipeName = "arca-vault-service";
     public const string LegacyPipeName = "arca-vault-simple";
     public static readonly Uri PipeUri = new($"http://localhost/{PipeName}");
     public const string DaemonProcessName = "Arca.Daemon";

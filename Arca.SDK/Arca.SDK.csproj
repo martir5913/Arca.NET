@@ -7,11 +7,8 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
 
-    <!-- Información del paquete NuGet -->
+    <!-- Información del paquete NuGet (hereda Version/AssemblyVersion/FileVersion desde Directory.Build.props) -->
     <PackageId>Arca.SDK</PackageId>
-    <Version>1.3.1</Version>
-    <Authors>Ing. Fredy Martir</Authors>
-    <Company>Ing. Fredy Martir</Company>
     <Description>SDK oficial de alto rendimiento para acceder a credenciales y secretos almacenados en Arca Vault de forma local y segura mediante Windows Named Pipes (&lt;1ms de latencia).</Description>
     <PackageTags>vault;secrets;credentials;security;named-pipes;local-vault;air-gapped</PackageTags>
     <PackageProjectUrl>https://github.com/martir5913/Arca.NET</PackageProjectUrl>
@@ -31,8 +28,6 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <Title>Arca.SDK</Title>
-    <AssemblyVersion>1.3.0.0</AssemblyVersion>
-    <FileVersion>1.3.0.0</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>

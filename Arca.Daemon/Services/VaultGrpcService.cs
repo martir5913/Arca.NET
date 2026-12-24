@@ -3,125 +3,50 @@ using Grpc.Core;
 
 namespace Arca.Daemon.Services;
 
+/// <summary>
+/// Servicio gRPC legacy deshabilitado en modo Fail-Closed.
+/// El motor IPC oficial y autenticado reside en Arca.Infrastructure.Ipc.SecretPipeServer.
+/// </summary>
 public sealed class VaultGrpcService : VaultService.VaultServiceBase
 {
-    private readonly VaultStateService _vaultState;
+    private const string DeprecatedMessage =
+        "Arca.Daemon legacy gRPC endpoint is disabled for security (missing API Key authentication). Use SecretPipeServer / Arca.SDK.";
+
     private readonly ILogger<VaultGrpcService> _logger;
 
     public VaultGrpcService(VaultStateService vaultState, ILogger<VaultGrpcService> logger)
     {
-        _vaultState = vaultState;
+        _ = vaultState;
         _logger = logger;
     }
 
     public override Task<StatusResponse> GetStatus(StatusRequest request, ServerCallContext context)
     {
-        _logger.LogDebug("GetStatus called");
-
-        return Task.FromResult(new StatusResponse
-        {
-            IsUnlocked = _vaultState.State == VaultState.Unlocked,
-            VaultPath = _vaultState.VaultPath ?? "",
-            SecretCount = _vaultState.SecretCount
-        });
+        _logger.LogWarning("Blocked call to deprecated unauthenticated gRPC endpoint GetStatus");
+        throw new RpcException(new Status(StatusCode.PermissionDenied, DeprecatedMessage));
     }
 
     public override Task<GetSecretResponse> GetSecret(GetSecretRequest request, ServerCallContext context)
     {
-        _logger.LogDebug("GetSecret called for key: {Key}", request.Key);
-
-        // Verificar que el vault esté desbloqueado
-        if (_vaultState.State == VaultState.Locked)
-        {
-            return Task.FromResult(new GetSecretResponse
-            {
-                Found = false,
-                Error = "Vault is locked. Please unlock it first."
-            });
-        }
-
-        var secret = _vaultState.GetSecret(request.Key);
-
-        if (secret is null)
-        {
-            return Task.FromResult(new GetSecretResponse
-            {
-                Found = false,
-                Key = request.Key
-            });
-        }
-
-        return Task.FromResult(new GetSecretResponse
-        {
-            Found = true,
-            Key = secret.Key,
-            Value = secret.Value,
-            Description = secret.Description ?? ""
-        });
+        _logger.LogWarning("Blocked call to deprecated unauthenticated gRPC endpoint GetSecret");
+        throw new RpcException(new Status(StatusCode.PermissionDenied, DeprecatedMessage));
     }
 
     public override Task<GetSecretsResponse> GetSecrets(GetSecretsRequest request, ServerCallContext context)
     {
-        _logger.LogDebug("GetSecrets called for {Count} keys", request.Keys.Count);
-
-        var response = new GetSecretsResponse();
-
-        // Verificar que el vault esté desbloqueado
-        if (_vaultState.State == VaultState.Locked)
-        {
-            response.Error = "Vault is locked. Please unlock it first.";
-            return Task.FromResult(response);
-        }
-
-        var (found, notFound) = _vaultState.GetSecrets(request.Keys);
-
-        foreach (var secret in found)
-        {
-            response.Secrets.Add(new SecretEntry
-            {
-                Key = secret.Key,
-                Value = secret.Value,
-                Description = secret.Description ?? ""
-            });
-        }
-
-        response.NotFoundKeys.AddRange(notFound);
-
-        return Task.FromResult(response);
+        _logger.LogWarning("Blocked call to deprecated unauthenticated gRPC endpoint GetSecrets");
+        throw new RpcException(new Status(StatusCode.PermissionDenied, DeprecatedMessage));
     }
 
     public override Task<ListKeysResponse> ListKeys(ListKeysRequest request, ServerCallContext context)
     {
-        _logger.LogDebug("ListKeys called with filter: {Filter}", request.Filter);
-
-        var response = new ListKeysResponse();
-
-        // Verificar que el vault esté desbloqueado
-        if (_vaultState.State == VaultState.Locked)
-        {
-            response.Error = "Vault is locked. Please unlock it first.";
-            return Task.FromResult(response);
-        }
-
-        var keys = _vaultState.ListKeys(request.Filter);
-        response.Keys.AddRange(keys);
-
-        return Task.FromResult(response);
+        _logger.LogWarning("Blocked call to deprecated unauthenticated gRPC endpoint ListKeys");
+        throw new RpcException(new Status(StatusCode.PermissionDenied, DeprecatedMessage));
     }
 
     public override Task<KeyExistsResponse> KeyExists(KeyExistsRequest request, ServerCallContext context)
     {
-        _logger.LogDebug("KeyExists called for key: {Key}", request.Key);
-
-        // Si el vault está bloqueado, siempre retorna false
-        if (_vaultState.State == VaultState.Locked)
-        {
-            return Task.FromResult(new KeyExistsResponse { Exists = false });
-        }
-
-        return Task.FromResult(new KeyExistsResponse
-        {
-            Exists = _vaultState.KeyExists(request.Key)
-        });
+        _logger.LogWarning("Blocked call to deprecated unauthenticated gRPC endpoint KeyExists");
+        throw new RpcException(new Status(StatusCode.PermissionDenied, DeprecatedMessage));
     }
 }

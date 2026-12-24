@@ -23,6 +23,19 @@ public sealed class AppSettings
     public bool MinimizeToTrayOnClose { get; set; } = true;
     public bool StartMinimized { get; set; } = false;
     public bool AuditLoggingEnabled { get; set; } = true;
+
+    // Security & IPC Access Control
+    public bool AllowIisUsersOnPipe { get; set; } = true;
+    public List<string> AdditionalAllowedPipeAccounts { get; set; } = new();
+    public bool SingleServerInstancePerMachine { get; set; } = false;
+    public int AuditRetentionDays { get; set; } = 90;
+    public int ClipboardClearSeconds { get; set; } = 30;
+
+    // Windows Service (24/7) & DPAPI Auto-Unseal
+    public bool AutoUnsealEnabled { get; set; } = false;
+    public string? ServiceVaultDirectory { get; set; }
+    public string ServiceStartupMode { get; set; } = "auto"; // "auto", "delayed-auto", "demand"
+    public bool PauseEmbeddedServerWhenServiceActive { get; set; } = false;
 }
 
 public sealed class SettingsService

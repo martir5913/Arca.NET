@@ -1,100 +1,78 @@
-# Guia de Migracion e Implementacion: Arca.SDK v1.3.1
+# Guía de Migración e Implementación: Arca.SDK v1.4.0
 
-Esta guia proporciona las instrucciones paso a paso para actualizar proyectos .NET que utilizaban versiones heredadas de Arca.SDK (v1.0.x) hacia la version oficial **Arca.SDK v1.3.1**, aprovechando el nuevo protocolo de alto rendimiento por Named Pipes (< 1ms) y la gestion granular por proyectos y carpetas.
+Esta guía proporciona las instrucciones paso a paso para actualizar proyectos .NET que utilizaban versiones anteriores de `Arca.SDK` (`v1.0.x` o `v1.3.x`) hacia **Arca.SDK v1.4.0**, incorporando el **protocolo binario `ARC2`**, compatibilidad nativa con el **Servicio de Windows 24/7 (`Arca.Service`)**, protección anti *Pipe Squatting* y manejo completo de errores tipados.
 
 ---
 
-## 1. Por que actualizar a Arca.SDK v1.3.1?
+## 1. ¿Por qué actualizar a Arca.SDK v1.4.0?
 
-Las versiones v1.0.x utilizaban un protocolo previo que requeria servicios adicionales en segundo plano. La version **v1.3.1** introduce mejoras criticas:
-
-- **Comunicacion directa en memoria:** Named Pipes nativos de Windows (< 1ms) sin dependencias externas.
-- **Auto-descubrimiento:** El cliente detecta automaticamente la instancia activa de Arca.NET en el sistema.
-- **Organizacion por Carpetas / Proyectos:** Soporte para scopes como `PortalWeb:*` o claves individuales.
-- **Recuperacion en lote (`GetFolderSecretsAsync`):** Descarga toda la configuracion de un proyecto en una sola llamada.
-- **Compatibilidad total con IIS y Servicios de Windows:** Soporte multi-identidad mediante el parametro `TargetUser`.
+- **Protocolo binario `ARC2` (v2) con retrocompatibilidad v1:** Admite secretos con `|`, saltos de línea, JSON y certificados PEM de hasta 2 MB sin truncamiento, manteniendo *fallback* automático si se conecta a un servidor Arca.NET antiguo (≤ v1.3.2).
+- **Soporte nativo para Servicio Windows 24/7 (`Arca.Service`):** Prioriza automáticamente el pipe oficial `arca-vault-service` sin necesidad de mantener abierta la app WPF ni sesiones RDP en servidores productivos.
+- **Seguridad reforzada en transporte y autorización:** Validación del SID propietario del pipe (`ValidatePipeOwner = true`), envío de identidad real Windows/IIS (`TokenImpersonationLevel.Identification`) para auditoría y vinculación por `IIS APPPOOL\*`.
+- **Recuperación exacta de carpetas (`GetFolderSecretsAsync`):** Un solo viaje de memoria en protocolo v2, sin depender de `CanList` y sin colisiones por subcadena.
+- **Captación precisa de errores:** Incorpora `ArcaAuthenticationException` (diferenciándola de `ArcaAccessDeniedException` y `ArcaSecretNotFoundException`).
 
 ---
 
 ## 2. Paso 1: Actualizar el Paquete NuGet
 
-### Opcion A: Mediante .NET CLI (Terminal)
-Ejecuta en la raiz del proyecto cliente:
+### Opción A: Mediante .NET CLI
 ```powershell
-dotnet add package Arca.SDK --version 1.3.1
+dotnet add package Arca.SDK --version 1.4.0
 ```
 
-### Opcion B: Mediante Visual Studio Package Manager
-1. Clic derecho en el proyecto > **Administrar paquetes NuGet**.
-2. Ve a la pestaña **Actualizaciones**.
-3. Selecciona **Arca.SDK** y actualiza a la version **1.3.1**.
-
-### Opcion C: Editando directamente el archivo `.csproj`
-Reemplaza la linea del paquete en tu `.csproj`:
+### Opción B: Editando el archivo `.csproj`
 ```xml
 <ItemGroup>
-  <PackageReference Include="Arca.SDK" Version="1.3.1" />
+  <PackageReference Include="Arca.SDK" Version="1.4.0" />
 </ItemGroup>
 ```
 
----
-
-## 3. Paso 2: Configuracion en la Aplicacion de Escritorio Arca.NET
-
-Antes de ejecutar tu aplicacion cliente:
-
-1. **Abrir y desbloquear Arca.NET:** Inicia Arca.NET e ingresa tu contraseña maestra.
-2. **Crear o verificar la Carpeta del Proyecto:**
-   - Haz clic en `Nueva Carpeta` (ej. `PortalWeb`).
-   - Mueve o crea los secretos necesarios dentro de esa carpeta.
-3. **Generar la API Key para la Aplicacion:**
-   - Haz clic en `API Keys` (arriba a la derecha).
-   - Asigna un nombre (ej. `PortalWeb-Produccion`).
-   - En el árbol de permisos, marca la carpeta de tu proyecto (o selecciona *Acceso Total*).
-   - Haz clic en `Generar API Key` y **copia la clave generada** (`arca_...`).
+> **Sin breaking changes:** Las firmas de `IArcaClient`, `AddArcaClient` y `ArcaSimpleClient` son 100% compatibles con código escrito para `v1.3.x`.
 
 ---
 
-## 4. Paso 3: Implementacion en Codigo C#
+## 3. Paso 2: Configuración en Arca.NET / Arca.Service
 
-### Caso 1: Aplicaciones Web / ASP.NET Core (.NET 10 / .NET 8 / .NET 6)
+1. **En Desarrollo Local:** Abre `Arca.NET` e ingresa tu contraseña maestra.
+2. **En Producción (IIS / Servidores 24/7):**
+   - En **Arca.NET → Ajustes → `🚀 Servicio (24/7)`**, activa **Auto-Unseal DPAPI** e instala **ArcaVaultService**.
+   - En **Ajustes → `🔐 Seguridad e IPC`**, verifica que `IIS_IUSRS` esté habilitado y agrega cuentas personalizadas si algún AppPool no usa `ApplicationPoolIdentity`.
+3. **Generar la API Key del proyecto:**
+   - En **API Keys**, asigna un nombre (ej. `PortalWeb-Prod`), selecciona la carpeta del proyecto (ej. `PortalWeb`) y, opcionalmente, vincula la cuenta Windows/IIS (`IIS APPPOOL\PortalWeb`).
+   - Recuerda que el servidor opera en modo **Fail-Closed** (siempre exige API Key activa).
 
-#### A. Configuracion en `appsettings.json` o Variables de Entorno:
-```json
-{
-  "Arca": {
-    "ApiKey": "arca_PEGA_AQUI_TU_API_KEY_REAL"
-  }
-}
-```
+---
 
-#### B. Registro en `Program.cs`:
+## 4. Paso 3: Implementación en Código C#
+
+### Caso 1: ASP.NET Core / IIS (`.NET 10` / `.NET 8` / `.NET 6`)
+
+#### A. Registro en `Program.cs`
 ```csharp
 using Arca.SDK;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Registrar cliente de Arca en el contenedor de dependencias
 builder.Services.AddArcaClient(options =>
 {
-    // Obtener la API Key de configuracion o variable de entorno
-    options.ApiKey = builder.Configuration["Arca:ApiKey"] 
+    options.ApiKey = builder.Configuration["Arca:ApiKey"]
                      ?? Environment.GetEnvironmentVariable("ARCA_API_KEY");
-    
     options.Timeout = TimeSpan.FromSeconds(5);
+    options.PreferWindowsService = true;  // Prioriza ArcaVaultService (24/7)
+    options.ValidatePipeOwner = true;     // Verifica el propietario del pipe (anti Pipe Squatting)
 
-    // Opcional: Si el sitio corre en IIS bajo ApplicationPoolIdentity
-    // y Arca.NET esta abierto en la sesion de otro usuario de Windows:
+    // Opcional solo si consumes desde una sesión Desktop específica en lugar del Servicio 24/7:
     // options.TargetUser = "usuario_windows_servidor";
+    // options.AllowPipeAutoDiscovery = false;
 });
 
 var app = builder.Build();
 ```
 
-#### C. Inyeccion en Servicios / Controladores:
+#### B. Consumo en Servicios / Controladores con Captación Completa de Errores
 ```csharp
 using Arca.SDK;
-using Arca.SDK.Exceptions;
 
 public class FacturacionService
 {
@@ -111,28 +89,34 @@ public class FacturacionService
     {
         try
         {
-            // Forma 1: Recuperar un secreto individual puntual
+            // Forma 1: Secreto puntual con prefijo de carpeta
             string sqlConnection = await _arca.GetSecretValueAsync("PortalWeb:ConnectionStrings:Sql");
 
-            // Forma 2: Recuperar todos los secretos de la carpeta del proyecto en una sola llamada (<1ms)
+            // Forma 2: Carpeta completa en 1 viaje (stripFolderPrefix = true por defecto)
             Dictionary<string, string> config = await _arca.GetFolderSecretsAsync("PortalWeb");
-            string jwtKey = config["PortalWeb:JwtSettings:SecretKey"];
+            string jwtKey = config["JwtSettings:SecretKey"];
 
-            _logger.LogInformation("Secretos obtenidos exitosamente desde Arca.NET.");
+            _logger.LogInformation("Secretos obtenidos correctamente desde Arca.NET.");
         }
-        catch (ArcaAccessDeniedException)
+        catch (ArcaAuthenticationException ex)
         {
-            _logger.LogError("La API Key no tiene permisos para acceder a los secretos de PortalWeb.");
+            _logger.LogError(ex, "API Key inválida, revocada o bloqueada por rate limiting.");
+            throw;
+        }
+        catch (ArcaAccessDeniedException ex)
+        {
+            _logger.LogError(ex, "Sin permisos para '{Resource}' ({Operation}). Revisa alcance de carpeta y AllowedWindowsUsers.",
+                ex.Resource, ex.Operation);
             throw;
         }
         catch (ArcaSecretNotFoundException ex)
         {
-            _logger.LogError("El secreto '{SecretKey}' no fue encontrado en el baul.", ex.Key);
+            _logger.LogError(ex, "El secreto '{SecretKey}' no existe en el baúl.", ex.Key);
             throw;
         }
         catch (ArcaException ex)
         {
-            _logger.LogError("El baul Arca.NET esta cerrado o inaccesible: {Message}", ex.Message);
+            _logger.LogError(ex, "Arca.Service / Arca.NET no está disponible o falló la validación IPC.");
             throw;
         }
     }
@@ -141,62 +125,66 @@ public class FacturacionService
 
 ---
 
-### Caso 2: Consolas, Workers o Scripts Directos (.NET 10 / .NET Framework 4.8)
+### Caso 2: Consolas, Microservicios o Apps de Escritorio (`.NET 10` / `.NET Framework 4.8`)
 
 ```csharp
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Arca.SDK;
 using Arca.SDK.Clients;
-using Arca.SDK.Exceptions;
 
 class Program
 {
     static async Task Main(string[] args)
     {
-        string apiKey = Environment.GetEnvironmentVariable("ARCA_API_KEY") 
-                        ?? "arca_TU_API_KEY_AQUI";
+        string apiKey = Environment.GetEnvironmentVariable("ARCA_API_KEY")
+                        ?? throw new InvalidOperationException("Define ARCA_API_KEY.");
 
         using var client = new ArcaSimpleClient(apiKey: apiKey);
 
-        // 1. Validar conexion con el baul
         if (!await client.IsAvailableAsync())
         {
-            Console.WriteLine("Arca.NET no esta activo o la API Key no es valida.");
+            Console.WriteLine("Arca no está activo/desbloqueado o la API Key no es válida.");
             return;
         }
 
-        var status = await client.GetStatusAsync();
-        Console.WriteLine($"Baul conectado exitosamente: {status.SecretCount} secretos disponibles.");
+        // Lectura puntual con manejo de errores sin excepciones
+        SecretResult sqlResult = await client.GetSecretAsync("PortalWeb:ConnectionStrings:Sql");
+        if (sqlResult.Success)
+        {
+            Console.WriteLine("[OK] Cadena de conexión cargada.");
+        }
+        else if (sqlResult.IsAuthenticationFailed)
+        {
+            Console.WriteLine($"[401] Error de autenticación: {sqlResult.Error}");
+        }
+        else if (sqlResult.IsAccessDenied)
+        {
+            Console.WriteLine($"[403] Acceso denegado: {sqlResult.Error}");
+        }
+        else
+        {
+            Console.WriteLine($"[404/Error] {sqlResult.Error}");
+        }
 
-        // 2. Obtener un secreto puntual
-        try
-        {
-            string dbSql = await client.GetSecretValueAsync("PortalWeb:ConnectionStrings:Sql");
-            Console.WriteLine($"[Secreto Individual]: {dbSql}");
-        }
-        catch (ArcaAccessDeniedException)
-        {
-            Console.WriteLine("Acceso denegado: API Key sin permisos.");
-        }
-        catch (ArcaSecretNotFoundException ex)
-        {
-            Console.WriteLine($"Secreto no encontrado: {ex.Key}");
-        }
-
-        // 3. Obtener todos los secretos de la carpeta
+        // Lectura de carpeta completa con manejo de excepciones
         try
         {
             Dictionary<string, string> carpeta = await client.GetFolderSecretsAsync("PortalWeb");
-            Console.WriteLine($"Se recuperaron {carpeta.Count} secretos de la carpeta:");
-            foreach (var (clave, valor) in carpeta)
-            {
-                Console.WriteLine($" - [{clave}] = {valor}");
-            }
+            Console.WriteLine($"Secretos cargados de PortalWeb: {carpeta.Count}");
+        }
+        catch (ArcaAuthenticationException ex)
+        {
+            Console.WriteLine($"Error de autenticación: {ex.Message}");
+        }
+        catch (ArcaAccessDeniedException ex)
+        {
+            Console.WriteLine($"Sin permisos para la carpeta: {ex.Message}");
         }
         catch (ArcaException ex)
         {
-            Console.WriteLine($"Error al recuperar carpeta: {ex.Message}");
+            Console.WriteLine($"Error IPC: {ex.Message}");
         }
     }
 }
@@ -204,21 +192,22 @@ class Program
 
 ---
 
-## 5. Tabla de Comparacion de Metodos (v1.0.x vs v1.3.1)
+## 5. Tabla de Comparación de Versiones
 
-| Tarea | Codigo Anterior (v1.0.x) | Codigo Nuevo (v1.3.1) |
-|---|---|---|
-| **Registro DI** | `services.AddArcaClient()` (requeria gRPC daemon) | `services.AddArcaClient(options => options.ApiKey = "...")` |
-| **Obtener secreto** | `client.GetSecretAsync("clave")` | `await client.GetSecretValueAsync("Carpeta:Clave")` |
-| **Obtener carpeta** | No soportado | `await client.GetFolderSecretsAsync("Carpeta")` |
-| **Listar claves** | No filtraba por permisos | `IReadOnlyList<string> keys = await client.ListKeysAsync()` |
-| **Manejo de errores** | Excepciones genericas | Excepciones tipadas: `ArcaAccessDeniedException`, `ArcaSecretNotFoundException`, `ArcaException` |
+| Característica | v1.0.x | v1.3.x | v1.4.0 |
+|---|---|---|---|
+| **Transporte** | gRPC daemon | Named Pipes v1 (`\|`, máx 4 KB) | Named Pipes **v2 (`ARC2`, máx 2 MB)** + fallback v1 |
+| **Servicio 24/7 sin RDP** | No | No (requería app WPF abierta) | **Sí (`Arca.Service` + DPAPI Auto-Unseal)** |
+| **Anti *Pipe Squatting*** | No | No | **Sí (`ValidatePipeOwner = true`)** |
+| **Carpeta completa** | No | `N+1` viajes vía `LIST` (`Contains`) | **1 viaje exacto (`GETFOLDER`)**, sin requerir `CanList` |
+| **Vinculación Windows/IIS** | No | No | **Sí (`AllowedWindowsUsers` + `ClientIdentity` en auditoría)** |
+| **Errores de autenticación** | Genérica | `ArcaSecretNotFoundException` | **`ArcaAuthenticationException` + `IsAuthenticationFailed`** |
 
 ---
 
-## 6. Lista de Verificacion de Despliegue
+## 6. Lista de Verificación de Despliegue
 
-1. [ ] El proyecto cliente referencia `Arca.SDK` version `1.3.1`.
-2. [ ] La aplicacion `Arca.NET` (v1.3.1) esta iniciada y desbloqueada en la maquina.
-3. [ ] La API Key configurada en el cliente fue generada en la version actual de Arca.NET y tiene permisos sobre la carpeta correspondiente.
-4. [ ] Si el cliente corre bajo IIS o Servicio de Windows, se especifico `options.TargetUser = "usuario_windows"` si es necesario.
+1. [ ] Actualizar el paquete a `Arca.SDK` **`1.4.0`** (o mantener `1.3.x` durante la transición gracias a la compatibilidad dual v1/v2).
+2. [ ] Asegurar que `ArcaVaultService` (en producción) o `Arca.NET` Desktop (en desarrollo) estén activos y desbloqueados.
+3. [ ] Configurar una **API Key restringida por carpeta** y un **Application Pool dedicado por sitio IIS**, vinculando opcionalmente `AllowedWindowsUsers`.
+4. [ ] Verificar que `using Arca.SDK;` sea el namespace usado para todas las excepciones tipadas (`ArcaAuthenticationException`, `ArcaAccessDeniedException`, `ArcaSecretNotFoundException`, `ArcaException`).

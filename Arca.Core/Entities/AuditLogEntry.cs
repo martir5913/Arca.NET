@@ -3,10 +3,11 @@ namespace Arca.Core.Entities;
 public sealed record AuditLogEntry(
     Guid Id,
     DateTime Timestamp,
-    string ApiKeyName,       // Nombre de la API Key usada
-    string ApiKeyId,         // ID de la API Key 
-    string Action,           // Acción: GET, LIST, EXISTS, AUTH, STATUS
-    string? SecretKey,       // Clave del secreto solicitado 
-    bool Success,            // Si la operación fue exitosa
-    string? ErrorMessage     // Mensaje de error si falló
+    string ApiKeyName,            // Nombre de la API Key usada
+    string ApiKeyId,              // ID de la API Key
+    string Action,                // AcciÃ³n: GET, GETFOLDER, LIST, EXISTS, AUTH, STATUS
+    string? SecretKey,            // Clave del secreto solicitado
+    bool Success,                 // Si la operaciÃ³n fue exitosa
+    string? ErrorMessage,         // Mensaje de error si fallÃ³
+    string? ClientIdentity = null // Identidad Windows real del proceso cliente (ej. IIS APPPOOL\MiSitio)
 );

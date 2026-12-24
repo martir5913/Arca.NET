@@ -1,7 +1,10 @@
+using Arca.Core.Common;
 using Arca.Core.Entities;
 using Arca.Core.Interfaces;
 using Arca.Core.Security;
 using Arca.Core.Services;
+using Arca.Infrastructure.Ipc;
+using Arca.Infrastructure.Security;
 using Arca.NET.Controls;
 using Arca.NET.Models;
 using Arca.NET.Services;
@@ -13,6 +16,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Application = System.Windows.Application;
 using Button = System.Windows.Controls.Button;
 using Clipboard = System.Windows.Clipboard;
@@ -25,7 +29,7 @@ public partial class MainWindow : Window
     private readonly IVaultRepository _vaultRepository;
     private readonly IAesGcmService _aesGcmService;
     private readonly IKeyDerivationService _keyDerivationService;
-    private readonly EmbeddedSecretServer _secretServer;
+    private EmbeddedSecretServer _secretServer;
     private readonly VaultExportService _exportService = new();
     private readonly AutoBackupService _autoBackupService = new();
     private readonly SettingsService _settingsService = new();
@@ -38,8 +42,14 @@ public partial class MainWindow : Window
     private bool _isTreeExpanded = true;
 
     private readonly HashSet<string> _knownFolders = new(StringComparer.OrdinalIgnoreCase);
+    private readonly DispatcherTimer _apiKeyFlushTimer;
+    private volatile bool _apiKeysLastUsedDirty;
+    private bool _keyZeroed;
+    private CancellationTokenSource? _clipboardClearCts;
+    private string? _lastCopiedSecret;
     private SecretEntry? _editingSecret;
-    private SecretEntry? _movingSecret;
+    private List<SecretEntry> _transferTargets = [];
+    private bool _isCopyTransfer;
     private string? _currentFolderKey; // null = Todos, "" = Sin carpeta, "Nombre" = Carpeta especifica
 
     public MainWindow(
@@ -62,12 +72,53 @@ public partial class MainWindow : Window
         _vaultRepository = vaultRepository;
         _aesGcmService = aesGcmService;
         _keyDerivationService = keyDerivationService;
-        _secretServer = new EmbeddedSecretServer();
 
-        _secretServer.ApiKeyUsed += OnApiKeyUsed;
+        var settings = _settingsService.Current;
+        _secretServer = CreateSecretServer(settings);
+
+        // Flush periódico de LastUsedAt (evita sobrescribir vault.keys en cada petición SDK)
+        _apiKeyFlushTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+        _apiKeyFlushTimer.Tick += async (_, _) => await FlushDirtyApiKeysAsync();
+        _apiKeyFlushTimer.Start();
 
         Loaded += MainWindow_Loaded;
         StateChanged += MainWindow_StateChanged;
+    }
+
+    private EmbeddedSecretServer CreateSecretServer(AppSettings settings)
+    {
+        var server = new EmbeddedSecretServer(options: new PipeServerOptions
+        {
+            RequireAuthentication = true, // Fail-Closed estricto siempre
+            AllowIisUsers = settings.AllowIisUsersOnPipe,
+            AdditionalAllowedAccounts = new List<string>(settings.AdditionalAllowedPipeAccounts ?? []),
+            AuditLoggingEnabled = settings.AuditLoggingEnabled,
+            AuditRetentionDays = settings.AuditRetentionDays
+        });
+
+        server.ApiKeyUsed += OnApiKeyUsed;
+        return server;
+    }
+
+    private void ReloadSecretServer(AppSettings settings)
+    {
+        var wasRunning = _secretServer.IsRunning;
+
+        _secretServer.ApiKeyUsed -= OnApiKeyUsed;
+        _secretServer.Stop();
+        _secretServer.Dispose();
+
+        _secretServer = CreateSecretServer(settings);
+        _secretServer.UpdateSecrets(_secrets);
+        _secretServer.UpdateApiKeys(_apiKeys);
+        _secretServer.RequireAuthentication = true;
+
+        if (wasRunning)
+        {
+            _secretServer.Start();
+        }
+
+        UpdateStatusBar();
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -76,15 +127,46 @@ public partial class MainWindow : Window
         DialogService.Initialize(dialogContainer);
 
         LoadKnownFolders();
+        UpdateActiveFolderTitle();
         await LoadSecretsAsync();
-        await LoadApiKeysAsync();
+        var apiKeysLoaded = await LoadApiKeysAsync();
 
         _secretServer.UpdateSecrets(_secrets);
         _secretServer.UpdateApiKeys(_apiKeys);
-        _secretServer.RequireAuthentication = _apiKeys.Count > 0;
-        _secretServer.Start();
+        _secretServer.RequireAuthentication = true; // Nunca abrir en modo fail-open automáticamente
+
+        if (apiKeysLoaded)
+        {
+            ApplyEmbeddedServerPolicy(_settingsService.Current);
+        }
+        else
+        {
+            NotificationService.ShowError(
+                "Error Crítico de Seguridad",
+                "No se pudo descifrar vault.keys. El servidor IPC permaneció detenido en modo seguro (Fail-Closed).");
+        }
 
         UpdateStatusBar();
+    }
+
+    private void ApplyEmbeddedServerPolicy(AppSettings settings)
+    {
+        var pauseEmbedded = settings.PauseEmbeddedServerWhenServiceActive &&
+                            QueryWindowsServiceState(ArcaConstants.WindowsServiceName) == "RUNNING";
+
+        if (pauseEmbedded)
+        {
+            if (_secretServer.IsRunning)
+                _secretServer.Stop();
+        }
+        else
+        {
+            _secretServer.UpdateSecrets(_secrets);
+            _secretServer.UpdateApiKeys(_apiKeys);
+            _secretServer.RequireAuthentication = true;
+            if (!_secretServer.IsRunning)
+                _secretServer.Start();
+        }
     }
 
     private void MainWindow_StateChanged(object? sender, EventArgs e)
@@ -100,36 +182,88 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _apiKeyFlushTimer.Stop();
+        _clipboardClearCts?.Cancel();
+        _clipboardClearCts?.Dispose();
+        _clipboardClearCts = null;
+        _lastCopiedSecret = null;
+
+        // Persistir LastUsedAt pendiente antes de limpiar la clave derivada
+        if (_apiKeysLastUsedDirty && !_keyZeroed)
+        {
+            try
+            {
+                _apiKeysLastUsedDirty = false;
+                _vaultRepository.SaveApiKeysAsync(_apiKeys, _derivedKey).GetAwaiter().GetResult();
+            }
+            catch { }
+        }
+
         _secretServer.Stop();
         _secretServer.Dispose();
+        _autoBackupService.Dispose();
+
+        _secrets.Clear();
+        _apiKeys.Clear();
+        _displaySecrets.Clear();
+
+        if (!_keyZeroed)
+        {
+            CryptographicOperations.ZeroMemory(_derivedKey);
+            _keyZeroed = true;
+        }
+
         base.OnClosed(e);
     }
 
     private void UpdateStatusBar()
     {
+        var serviceRunning = QueryWindowsServiceState(ArcaConstants.WindowsServiceName) == "RUNNING";
+        if (_settingsService.Current.PauseEmbeddedServerWhenServiceActive && serviceRunning && !_secretServer.IsRunning)
+        {
+            txtStatus.Text = LocalizationService.GetString("Service_Status_Running", "🟢 Activo (Sirviendo en arca-vault-service)");
+            return;
+        }
+
         var authStatus = _secretServer.RequireAuthentication ? "🔐" : "⚠️";
         var baseStatus = LocalizationService.GetString("Status_VaultActive", "Baúl activo - Servidor SDK listo");
         txtStatus.Text = $"{baseStatus} {authStatus}";
 
-        if (!_secretServer.RequireAuthentication && _apiKeys.Count == 0)
+        if (_apiKeys.Count == 0)
         {
-            var noKeys = LocalizationService.GetString("Status_NoApiKeys", "(Sin API Keys - Acceso libre)");
+            var noKeys = LocalizationService.GetString("Status_NoApiKeys", "(Sin API Keys - Crea una para autorizar apps)");
             txtStatus.Text += $" {noKeys}";
         }
     }
 
-    private async void OnApiKeyUsed(object? sender, string keyHash)
+    private void OnApiKeyUsed(object? sender, string keyHash)
     {
-        await Dispatcher.InvokeAsync(async () =>
+        _ = Dispatcher.InvokeAsync(() =>
         {
             var apiKey = _apiKeys.FirstOrDefault(k => k.KeyHash == keyHash);
             if (apiKey != null)
             {
                 var index = _apiKeys.IndexOf(apiKey);
                 _apiKeys[index] = apiKey with { LastUsedAt = DateTime.Now };
-                await SaveApiKeysAsync();
+                _apiKeysLastUsedDirty = true;
             }
         });
+    }
+
+    private async Task FlushDirtyApiKeysAsync()
+    {
+        if (!_apiKeysLastUsedDirty || _keyZeroed)
+            return;
+
+        _apiKeysLastUsedDirty = false;
+        try
+        {
+            await _vaultRepository.SaveApiKeysAsync(_apiKeys, _derivedKey);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] Deferred API key flush error: {ex.Message}");
+        }
     }
 
     #region Known Folders Persistence
@@ -208,7 +342,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task LoadApiKeysAsync()
+    private async Task<bool> LoadApiKeysAsync()
     {
         try
         {
@@ -217,10 +351,12 @@ public partial class MainWindow : Window
 
             _secretServer.UpdateApiKeys(_apiKeys);
             UpdateStatusBar();
+            return true;
         }
         catch (Exception ex)
         {
             NotificationService.ShowError("Error", $"Error loading API keys: {ex.Message}");
+            return false;
         }
     }
 
@@ -257,8 +393,25 @@ public partial class MainWindow : Window
     {
         UpdateSecretCount();
         RefreshFolders();
+        UpdateActiveFolderTitle();
         RefreshList();
         UpdateStatusBar();
+    }
+
+    private void UpdateActiveFolderTitle()
+    {
+        if (_currentFolderKey == null)
+        {
+            txtActiveFolderTitle.Text = $"📁 {LocalizationService.GetString("Folder_All", "Todos los secretos")}";
+        }
+        else if (_currentFolderKey == "")
+        {
+            txtActiveFolderTitle.Text = $"📂 {LocalizationService.GetString("Folder_NoFolder", "Sin carpeta / Raíz")}";
+        }
+        else
+        {
+            txtActiveFolderTitle.Text = $"🗂️ {_currentFolderKey}";
+        }
     }
 
     private void UpdateSecretCount()
@@ -332,19 +485,7 @@ public partial class MainWindow : Window
                 f.IsSelected = f == item;
             }
 
-            if (item.FolderKey == null)
-            {
-                txtActiveFolderTitle.Text = "📁 Todos los secretos";
-            }
-            else if (item.FolderKey == "")
-            {
-                txtActiveFolderTitle.Text = "📂 Sin carpeta / Raíz";
-            }
-            else
-            {
-                txtActiveFolderTitle.Text = $"🗂️ {item.Name}";
-            }
-
+            UpdateActiveFolderTitle();
             RefreshList();
         }
     }
@@ -379,7 +520,7 @@ public partial class MainWindow : Window
             if (string.Equals(_currentFolderKey, folder.FolderKey, StringComparison.OrdinalIgnoreCase))
             {
                 _currentFolderKey = null;
-                txtActiveFolderTitle.Text = "📁 Todos los secretos";
+                UpdateActiveFolderTitle();
             }
 
             RefreshFolders();
@@ -421,7 +562,11 @@ public partial class MainWindow : Window
         _displaySecrets = new ObservableCollection<SecretDisplayItem>(list);
         lstSecrets.ItemsSource = _displaySecrets;
 
-        txtActiveFolderSubtitle.Text = $"({_displaySecrets.Count} secreto{(_displaySecrets.Count != 1 ? "s" : "")})";
+        var unit = _displaySecrets.Count == 1
+            ? LocalizationService.GetString("Status_SecretSingular", "secreto")
+            : LocalizationService.GetString("Status_SecretPlural", "secretos");
+        txtActiveFolderSubtitle.Text = $"({_displaySecrets.Count} {unit})";
+        UpdateBulkSelectionUi();
 
         // Mostrar estado vacio si aplica
         if (_displaySecrets.Count == 0 && !string.IsNullOrEmpty(_currentFolderKey))
@@ -499,7 +644,7 @@ public partial class MainWindow : Window
     private void AddSecretButton_Click(object sender, RoutedEventArgs e)
     {
         _editingSecret = null;
-        txtDialogTitle.Text = "Agregar Nuevo Secreto";
+        txtDialogTitle.Text = LocalizationService.GetString("Dialog_AddSecret_Title", "Agregar Secreto");
         txtSecretKey.Text = "";
         txtSecretValue.Text = "";
         txtSecretDescription.Text = "";
@@ -525,7 +670,7 @@ public partial class MainWindow : Window
         if (target != null)
         {
             _editingSecret = target;
-            txtDialogTitle.Text = "Editar Secreto";
+            txtDialogTitle.Text = LocalizationService.GetString("Dialog_EditSecret_Title", "Editar Secreto");
             txtSecretKey.Text = target.Key;
             txtSecretValue.Text = target.Value;
             txtSecretDescription.Text = target.Description ?? "";
@@ -552,7 +697,80 @@ public partial class MainWindow : Window
         }
     }
 
-    #region Quick Move Secret Feature
+    #region Quick Move / Copy Secret Feature (Single & Bulk)
+
+    private void UpdateBulkSelectionUi()
+    {
+        var selectedCount = _displaySecrets.Count(s => s.IsSelected);
+        var totalVisible = _displaySecrets.Count;
+
+        if (chkSelectAllSecrets != null)
+        {
+            chkSelectAllSecrets.IsChecked = totalVisible > 0 && selectedCount == totalVisible;
+            chkSelectAllSecrets.IsEnabled = totalVisible > 0;
+        }
+
+        if (pnlBulkActions != null)
+        {
+            pnlBulkActions.Visibility = selectedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+            txtBulkSelectedCount.Text = selectedCount == 1
+                ? LocalizationService.GetString("Bulk_Selected_Singular", "1 seleccionado")
+                : string.Format(LocalizationService.GetString("Bulk_Selected_Plural", "{0} seleccionados"), selectedCount);
+        }
+    }
+
+    private void SelectAllSecretsCheckBox_Click(object sender, RoutedEventArgs e)
+    {
+        var selectAll = chkSelectAllSecrets.IsChecked == true;
+        foreach (var item in _displaySecrets)
+        {
+            item.IsSelected = selectAll;
+        }
+        UpdateBulkSelectionUi();
+    }
+
+    private void SecretSelectionCheckBox_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateBulkSelectionUi();
+    }
+
+    private void ClearSecretSelectionButton_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var item in _displaySecrets)
+        {
+            item.IsSelected = false;
+        }
+        UpdateBulkSelectionUi();
+    }
+
+    private void BulkCopySecretsButton_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = _displaySecrets.Where(s => s.IsSelected).Select(s => s.Secret).ToList();
+        if (selected.Count == 0) return;
+        OpenTransferDialog(selected, isCopy: true);
+    }
+
+    private void BulkMoveSecretsButton_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = _displaySecrets.Where(s => s.IsSelected).Select(s => s.Secret).ToList();
+        if (selected.Count == 0) return;
+        OpenTransferDialog(selected, isCopy: false);
+    }
+
+    private void QuickCopySecretButton_Click(object sender, RoutedEventArgs e)
+    {
+        SecretEntry? target = null;
+
+        if (sender is Button { Tag: SecretDisplayItem item })
+            target = item.Secret;
+        else if (sender is Button { Tag: SecretEntry entry })
+            target = entry;
+
+        if (target != null)
+        {
+            OpenTransferDialog([target], isCopy: true);
+        }
+    }
 
     private void QuickMoveSecretButton_Click(object sender, RoutedEventArgs e)
     {
@@ -565,84 +783,272 @@ public partial class MainWindow : Window
 
         if (target != null)
         {
-            _movingSecret = target;
-            txtMoveSecretName.Text = $"Secreto: {target.Key} (Actual: {target.Folder ?? "Sin carpeta"})";
-            PopulateFolderComboBox(cmbMoveTargetFolder, target.Folder);
-            pnlMoveDialog.Visibility = Visibility.Visible;
+            OpenTransferDialog([target], isCopy: false);
         }
+    }
+
+    private void OpenTransferDialog(List<SecretEntry> targets, bool isCopy)
+    {
+        _transferTargets = targets;
+        _isCopyTransfer = isCopy;
+        chkOverwriteTargetOnTransfer.IsChecked = false;
+
+        var isSingle = targets.Count == 1;
+        if (isCopy)
+        {
+            txtMoveDialogTitle.Text = isSingle
+                ? LocalizationService.GetString("Transfer_Title_CopySingle", "📑 Copiar Secreto a otra Carpeta")
+                : string.Format(LocalizationService.GetString("Transfer_Title_CopyBulk", "📑 Copiar {0} Secretos a otra Carpeta"), targets.Count);
+            btnConfirmTransfer.Content = isSingle
+                ? LocalizationService.GetString("Transfer_Btn_CopySingle", "Copiar Secreto")
+                : string.Format(LocalizationService.GetString("Transfer_Btn_CopyBulk", "Copiar ({0})"), targets.Count);
+            txtMoveInfoNote.Text = LocalizationService.GetString("Transfer_Note_Copy",
+                "ℹ️ Nota: El secreto original permanece intacto. Las copias en la carpeta destino heredarán los permisos de las API Keys autorizadas para dicha carpeta.");
+        }
+        else
+        {
+            txtMoveDialogTitle.Text = isSingle
+                ? LocalizationService.GetString("Transfer_Title_MoveSingle", "📁 Mover Secreto a otra Carpeta")
+                : string.Format(LocalizationService.GetString("Transfer_Title_MoveBulk", "📁 Mover {0} Secretos a otra Carpeta"), targets.Count);
+            btnConfirmTransfer.Content = isSingle
+                ? LocalizationService.GetString("Transfer_Btn_MoveSingle", "Mover Secreto")
+                : string.Format(LocalizationService.GetString("Transfer_Btn_MoveBulk", "Mover ({0})"), targets.Count);
+            txtMoveInfoNote.Text = LocalizationService.GetString("Transfer_Note_Move",
+                "ℹ️ Nota: Si algún secreto tiene API Keys vinculadas por clave individual, sus permisos se actualizarán automáticamente a la nueva ruta.");
+        }
+
+        if (isSingle)
+        {
+            var single = targets[0];
+            var currentFolderLabel = single.Folder ?? LocalizationService.GetString("Folder_NoFolder", "Sin carpeta / Raíz");
+            txtMoveSecretName.Text = string.Format(
+                LocalizationService.GetString("Transfer_SecretSummary", "Secreto: {0} (Actual: {1})"),
+                single.Key,
+                currentFolderLabel);
+            PopulateFolderComboBox(cmbMoveTargetFolder, single.Folder);
+
+            if (isCopy)
+            {
+                txtCopyTargetKey.Text = single.Key;
+                pnlCopyNewKey.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                txtCopyTargetKey.Text = "";
+                pnlCopyNewKey.Visibility = Visibility.Collapsed;
+            }
+        }
+        else
+        {
+            var preview = string.Join(", ", targets.Take(3).Select(s => s.Key));
+            var more = targets.Count > 3
+                ? string.Format(LocalizationService.GetString("Transfer_MoreSuffix", " (+{0} más)"), targets.Count - 3)
+                : "";
+            txtMoveSecretName.Text = string.Format(
+                LocalizationService.GetString("Transfer_BulkSummary", "Secretos seleccionados ({0}): {1}"),
+                targets.Count,
+                preview + more);
+            PopulateFolderComboBox(cmbMoveTargetFolder, null);
+            txtCopyTargetKey.Text = "";
+            pnlCopyNewKey.Visibility = Visibility.Collapsed;
+        }
+
+        pnlMoveDialog.Visibility = Visibility.Visible;
     }
 
     private void CancelMoveDialog_Click(object sender, RoutedEventArgs e)
     {
         pnlMoveDialog.Visibility = Visibility.Collapsed;
-        _movingSecret = null;
+        _transferTargets = [];
     }
 
     private async void ConfirmMoveSecret_Click(object sender, RoutedEventArgs e)
     {
-        if (_movingSecret == null) return;
+        if (_transferTargets.Count == 0) return;
 
         var targetFolder = cmbMoveTargetFolder.Text?.Trim();
         if (string.IsNullOrWhiteSpace(targetFolder)) targetFolder = null;
 
-        if (string.Equals(_movingSecret.Folder, targetFolder, StringComparison.OrdinalIgnoreCase))
+        var overwrite = chkOverwriteTargetOnTransfer.IsChecked == true;
+        var isSingleCopy = _isCopyTransfer && _transferTargets.Count == 1;
+        string? customKey = null;
+
+        if (isSingleCopy)
         {
-            pnlMoveDialog.Visibility = Visibility.Collapsed;
-            _movingSecret = null;
-            return;
+            customKey = txtCopyTargetKey.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(customKey))
+            {
+                NotificationService.ShowWarning("Validación", "La clave del secreto en destino no puede estar vacía.");
+                return;
+            }
         }
 
-        var oldFullKey = _movingSecret.FullKey;
-        var oldFolder = _movingSecret.Folder;
-
-        // Registrar nueva carpeta en known folders si no existia
         if (!string.IsNullOrWhiteSpace(targetFolder))
         {
             _knownFolders.Add(targetFolder);
             SaveKnownFolders();
         }
 
-        // Actualizar secreto
-        var index = _secrets.IndexOf(_movingSecret);
-        var updated = _movingSecret with
-        {
-            Folder = targetFolder,
-            ModifiedAt = DateTime.Now
-        };
-        _secrets[index] = updated;
+        int processed = 0;
+        int overwritten = 0;
+        int skipped = 0;
+        bool apiKeysModified = false;
 
-        var newFullKey = updated.FullKey;
-
-        // Mitigar y sincronizar API Keys afectadas
-        var apiKeysModified = false;
-        foreach (var key in _apiKeys)
+        foreach (var source in _transferTargets.ToList())
         {
-            var allowed = key.Permissions.AllowedSecrets;
-            if (allowed != null && (allowed.Contains(oldFullKey, StringComparer.OrdinalIgnoreCase) || allowed.Contains(_movingSecret.Key, StringComparer.OrdinalIgnoreCase)))
+            var targetKey = isSingleCopy ? customKey! : source.Key;
+            var sameLocationAndKey =
+                string.Equals(source.Folder, targetFolder, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(source.Key, targetKey, StringComparison.OrdinalIgnoreCase);
+
+            if (sameLocationAndKey)
             {
-                allowed.RemoveAll(k => k.Equals(oldFullKey, StringComparison.OrdinalIgnoreCase) || k.Equals(_movingSecret.Key, StringComparison.OrdinalIgnoreCase));
-                if (!allowed.Contains(newFullKey, StringComparer.OrdinalIgnoreCase))
+                skipped++;
+                continue;
+            }
+
+            var existingCollision = _secrets.FirstOrDefault(s =>
+                s.Id != source.Id &&
+                string.Equals(s.Folder, targetFolder, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(s.Key, targetKey, StringComparison.OrdinalIgnoreCase));
+
+            if (_isCopyTransfer)
+            {
+                if (existingCollision != null)
                 {
-                    allowed.Add(newFullKey);
+                    if (!overwrite)
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    var idx = _secrets.IndexOf(existingCollision);
+                    _secrets[idx] = existingCollision with
+                    {
+                        Value = source.Value,
+                        Description = source.Description,
+                        Environment = source.Environment,
+                        Tags = source.Tags != null ? new List<string>(source.Tags) : null,
+                        ModifiedAt = DateTime.Now
+                    };
+                    overwritten++;
+                    processed++;
                 }
-                apiKeysModified = true;
+                else
+                {
+                    var copy = new SecretEntry(
+                        Guid.NewGuid(),
+                        targetKey,
+                        source.Value,
+                        targetFolder,
+                        source.Description,
+                        source.Environment,
+                        source.Tags != null ? new List<string>(source.Tags) : null,
+                        DateTime.Now,
+                        null);
+                    _secrets.Add(copy);
+                    processed++;
+                }
+            }
+            else
+            {
+                // Modo Mover
+                var oldFullKey = source.FullKey;
+                var newFullKey = string.IsNullOrWhiteSpace(targetFolder) ? targetKey : $"{targetFolder}:{targetKey}";
+
+                if (existingCollision != null)
+                {
+                    if (!overwrite)
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    var targetIdx = _secrets.IndexOf(existingCollision);
+                    _secrets[targetIdx] = existingCollision with
+                    {
+                        Value = source.Value,
+                        Description = source.Description,
+                        Environment = source.Environment,
+                        Tags = source.Tags != null ? new List<string>(source.Tags) : null,
+                        ModifiedAt = DateTime.Now
+                    };
+                    _secrets.Remove(source);
+                    overwritten++;
+                    processed++;
+                }
+                else
+                {
+                    var srcIdx = _secrets.IndexOf(source);
+                    if (srcIdx < 0) continue;
+
+                    _secrets[srcIdx] = source with
+                    {
+                        Folder = targetFolder,
+                        ModifiedAt = DateTime.Now
+                    };
+                    processed++;
+                }
+
+                // Sincronizar API Keys vinculadas por clave individual
+                foreach (var key in _apiKeys)
+                {
+                    var allowed = key.Permissions.AllowedSecrets;
+                    if (allowed != null &&
+                        (allowed.Contains(oldFullKey, StringComparer.OrdinalIgnoreCase) ||
+                         (string.IsNullOrWhiteSpace(source.Folder) && allowed.Contains(source.Key, StringComparer.OrdinalIgnoreCase))))
+                    {
+                        allowed.RemoveAll(k =>
+                            k.Equals(oldFullKey, StringComparison.OrdinalIgnoreCase) ||
+                            (string.IsNullOrWhiteSpace(source.Folder) && k.Equals(source.Key, StringComparison.OrdinalIgnoreCase)));
+
+                        if (!allowed.Contains(newFullKey, StringComparer.OrdinalIgnoreCase))
+                        {
+                            allowed.Add(newFullKey);
+                        }
+                        apiKeysModified = true;
+                    }
+                }
             }
         }
 
-        await SaveSecretsAsync();
-        if (apiKeysModified)
+        if (processed > 0)
         {
-            await SaveApiKeysAsync();
+            await SaveSecretsAsync();
+            if (apiKeysModified)
+            {
+                await SaveApiKeysAsync();
+            }
+
+            UpdateSecretCount();
+            if (Application.Current is App app)
+            {
+                app.UpdateSecretCount(_secrets.Count);
+            }
         }
 
         pnlMoveDialog.Visibility = Visibility.Collapsed;
-        _movingSecret = null;
+        _transferTargets = [];
 
         RefreshFolders();
         RefreshList();
 
-        NotificationService.ShowSuccess("Secreto Movido",
-            $"Secreto movido a '{targetFolder ?? "Sin carpeta"}'. Permisos de API Keys actualizados.", 4);
+        var folderLabel = targetFolder ?? "Sin carpeta / Raíz";
+        var actionTitle = _isCopyTransfer ? "Secretos Copiados" : "Secretos Movidos";
+        var verb = _isCopyTransfer ? "copiado(s)" : "movido(s)";
+
+        if (processed == 0)
+        {
+            NotificationService.ShowWarning(actionTitle,
+                $"No se realizaron cambios ({skipped} omitido(s) por existir ya en '{folderLabel}').", 4);
+        }
+        else
+        {
+            var details = $"{processed} secreto(s) {verb} a '{folderLabel}'.";
+            if (overwritten > 0) details += $" {overwritten} sobrescrito(s).";
+            if (skipped > 0) details += $" {skipped} omitido(s).";
+            NotificationService.ShowSuccess(actionTitle, details, 4);
+        }
     }
 
     #endregion
@@ -677,8 +1083,59 @@ public partial class MainWindow : Window
     {
         if (sender is Button { Tag: string value })
         {
-            Clipboard.SetText(value);
-            NotificationService.ShowSuccess("Copiado", "Valor copiado al portapapeles.", 2);
+            CopySensitiveToClipboard(value, "Valor copiado al portapapeles (se limpiará automáticamente).");
+        }
+    }
+
+    private void CopySensitiveToClipboard(string value, string message)
+    {
+        try
+        {
+            var dataObject = new System.Windows.DataObject();
+            dataObject.SetText(value);
+            // Excluir del historial del portapapeles de Windows (Win+V) y de la sincronización en la nube
+            dataObject.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream(BitConverter.GetBytes(1)));
+            dataObject.SetData("CanIncludeInClipboardHistory", new MemoryStream(BitConverter.GetBytes(0)));
+            dataObject.SetData("CanUploadToCloudClipboard", new MemoryStream(BitConverter.GetBytes(0)));
+
+            Clipboard.SetDataObject(dataObject, copy: true);
+            _lastCopiedSecret = value;
+
+            NotificationService.ShowSuccess("Copiado", message, 2);
+
+            var clearSeconds = _settingsService.Current.ClipboardClearSeconds;
+            if (clearSeconds > 0)
+            {
+                _clipboardClearCts?.Cancel();
+                _clipboardClearCts?.Dispose();
+                _clipboardClearCts = new CancellationTokenSource();
+                var token = _clipboardClearCts.Token;
+
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(clearSeconds), token);
+                        await Dispatcher.InvokeAsync(() =>
+                        {
+                            try
+                            {
+                                if (Clipboard.ContainsText() && Clipboard.GetText() == _lastCopiedSecret)
+                                {
+                                    Clipboard.Clear();
+                                }
+                            }
+                            catch { }
+                            _lastCopiedSecret = null;
+                        });
+                    }
+                    catch (TaskCanceledException) { }
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Error", $"No se pudo copiar al portapapeles: {ex.Message}");
         }
     }
 
@@ -710,11 +1167,10 @@ public partial class MainWindow : Window
     private void GeneratePassword_Click(object sender, RoutedEventArgs e)
     {
         const string validChars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*+=-";
-        var bytes = RandomNumberGenerator.GetBytes(24);
         var sb = new StringBuilder(24);
-        foreach (var b in bytes)
+        for (int i = 0; i < 24; i++)
         {
-            sb.Append(validChars[b % validChars.Length]);
+            sb.Append(validChars[RandomNumberGenerator.GetInt32(validChars.Length)]);
         }
         txtSecretValue.Text = sb.ToString();
         NotificationService.ShowSuccess("Generado", "Contraseña segura generada.", 2);
@@ -736,8 +1192,8 @@ public partial class MainWindow : Window
 
         var description = txtSecretDescription.Text.Trim();
         var selectedEnvItem = cmbSecretEnvironment.SelectedItem as ComboBoxItem;
-        var environment = selectedEnvItem != null && selectedEnvItem.Content.ToString() != "(Sin entorno)"
-            ? selectedEnvItem.Content.ToString()
+        var environment = cmbSecretEnvironment.SelectedIndex > 0 && selectedEnvItem != null
+            ? selectedEnvItem.Content?.ToString()
             : null;
 
         if (string.IsNullOrWhiteSpace(key))
@@ -839,6 +1295,7 @@ public partial class MainWindow : Window
         pnlGeneratedKey.Visibility = Visibility.Collapsed;
         txtNewKeyName.Text = "";
         txtSecretFilter.Text = "";
+        txtAllowedWindowsUsers.Text = "";
         rbFullAccess.IsChecked = true;
         chkCanList.IsChecked = true;
         pnlSecretsSelection.Visibility = Visibility.Collapsed;
@@ -989,11 +1446,15 @@ public partial class MainWindow : Window
             if (apiKey == null) return;
 
             var permissions = apiKey.Permissions;
+            var windowsAccounts = permissions.AllowedWindowsUsers is { Count: > 0 }
+                ? string.Join(", ", permissions.AllowedWindowsUsers)
+                : "(cualquier cuenta autorizada en el pipe)";
+
             string message;
 
             if (permissions.Level == AccessLevel.Full)
             {
-                message = "Nivel: Acceso Total\n\nPuede acceder a TODOS los secretos y proyectos del baúl.";
+                message = $"Nivel: Acceso Total\nCuentas Windows/IIS: {windowsAccounts}\n\nPuede acceder a TODOS los secretos y proyectos del baúl.";
                 NotificationService.ShowInfo($"API Key: {apiKey.Name}", message, 8);
             }
             else
@@ -1007,7 +1468,7 @@ public partial class MainWindow : Window
                     ? string.Join(", ", permissions.AllowedSecrets.Take(6)) + (secretsCount > 6 ? $" (+{secretsCount - 6} más)" : "")
                     : "(ninguno)";
 
-                message = $"Nivel: Restringido\nCarpetas/Proyectos: {prefixes}\nSecretos Individuales ({secretsCount}): {secretsList}\nListar: {(permissions.CanList ? "Sí" : "No")}";
+                message = $"Nivel: Restringido\nCarpetas/Proyectos: {prefixes}\nSecretos Individuales ({secretsCount}): {secretsList}\nCuentas Windows/IIS: {windowsAccounts}\nListar: {(permissions.CanList ? "Sí" : "No")}";
                 NotificationService.ShowInfo($"API Key: {apiKey.Name}", message, 10);
             }
         }
@@ -1049,12 +1510,15 @@ public partial class MainWindow : Window
             }
         }
 
+        var allowedWindowsUsers = ParseAccountList(txtAllowedWindowsUsers.Text);
+
         var (rawApiKey, keyHash) = ApiKeyService.GenerateApiKey();
         var permissions = new ApiKeyPermissions(
-            accessLevel, 
-            allowedSecrets.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), 
-            allowedPrefixes.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), 
-            canList);
+            accessLevel,
+            allowedSecrets.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            allowedPrefixes.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            canList,
+            allowedWindowsUsers.Count > 0 ? allowedWindowsUsers : null);
 
         var newApiKey = new ApiKeyEntry(
             Guid.NewGuid(),
@@ -1073,6 +1537,7 @@ public partial class MainWindow : Window
         pnlGeneratedKey.Visibility = Visibility.Visible;
 
         txtNewKeyName.Text = "";
+        txtAllowedWindowsUsers.Text = "";
         rbFullAccess.IsChecked = true;
 
         NotificationService.ShowSuccess("API Key Generada", $"API Key '{name}' creada con éxito.", 4);
@@ -1105,8 +1570,7 @@ public partial class MainWindow : Window
     {
         if (!string.IsNullOrEmpty(txtGeneratedKey.Text))
         {
-            Clipboard.SetText(txtGeneratedKey.Text);
-            NotificationService.ShowSuccess("Copiado", "API Key copiada al portapapeles.", 2);
+            CopySensitiveToClipboard(txtGeneratedKey.Text, "API Key copiada al portapapeles (se limpiará automáticamente).");
         }
     }
 
@@ -1166,18 +1630,19 @@ public partial class MainWindow : Window
             if (dialog.ShowDialog() == true)
             {
                 var sb = new System.Text.StringBuilder();
-                sb.AppendLine("Timestamp,ApiKeyName,ApiKeyId,Action,SecretKey,Success,ErrorMessage");
+                sb.AppendLine("Timestamp,ApiKeyName,ApiKeyId,ClientIdentity,Action,SecretKey,Success,ErrorMessage");
                 foreach (var log in logs)
                 {
                     var time = log.Timestamp.ToString("yyyy-MM-dd HH:mm:ss");
-                    var name = $"\"{(log.ApiKeyName ?? "").Replace("\"", "\"\"")}\"";
-                    var id = log.ApiKeyId;
-                    var action = log.Action;
-                    var secret = string.IsNullOrEmpty(log.SecretKey) ? "" : $"\"{log.SecretKey.Replace("\"", "\"\"")}\"";
+                    var name = SanitizeCsvCell(log.ApiKeyName);
+                    var id = SanitizeCsvCell(log.ApiKeyId);
+                    var client = SanitizeCsvCell(log.ClientIdentity);
+                    var action = SanitizeCsvCell(log.Action);
+                    var secret = SanitizeCsvCell(log.SecretKey);
                     var success = log.Success ? "OK" : "FAILED";
-                    var error = string.IsNullOrEmpty(log.ErrorMessage) ? "" : $"\"{log.ErrorMessage.Replace("\"", "\"\"")}\"";
+                    var error = SanitizeCsvCell(log.ErrorMessage);
 
-                    sb.AppendLine($"{time},{name},{id},{action},{secret},{success},{error}");
+                    sb.AppendLine($"{time},{name},{id},{client},{action},{secret},{success},{error}");
                 }
 
                 await System.IO.File.WriteAllTextAsync(dialog.FileName, sb.ToString(), System.Text.Encoding.UTF8);
@@ -1188,6 +1653,21 @@ public partial class MainWindow : Window
         {
             NotificationService.ShowError("Error al Exportar", ex.Message);
         }
+    }
+
+    private static string SanitizeCsvCell(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return "";
+
+        var sanitized = value.Replace("\r", " ").Replace("\n", " ");
+        // Mitigar inyección de fórmulas CSV en Excel/LibreOffice (=, +, -, @, tab)
+        if (sanitized.Length > 0 && (sanitized[0] == '=' || sanitized[0] == '+' || sanitized[0] == '-' || sanitized[0] == '@' || sanitized[0] == '\t'))
+        {
+            sanitized = "'" + sanitized;
+        }
+
+        return $"\"{sanitized.Replace("\"", "\"\"")}\"";
     }
 
     private void CloseAuditLogButton_Click(object sender, RoutedEventArgs e)
@@ -1512,6 +1992,49 @@ public partial class MainWindow : Window
         chkMinimizeToTray.IsChecked = s.MinimizeToTrayOnClose;
         chkAuditLogging.IsChecked = s.AuditLoggingEnabled;
 
+        // Seguridad, IPC e IIS
+        chkAllowIisUsersOnPipe.IsChecked = s.AllowIisUsersOnPipe;
+        txtAdditionalPipeAccounts.Text = s.AdditionalAllowedPipeAccounts is { Count: > 0 }
+            ? string.Join(", ", s.AdditionalAllowedPipeAccounts)
+            : "";
+        chkSingleServerInstance.IsChecked = s.SingleServerInstancePerMachine;
+
+        foreach (System.Windows.Controls.ComboBoxItem item in cmbClipboardClearSeconds.Items)
+        {
+            if (int.TryParse(item.Tag?.ToString(), out var secs) && secs == s.ClipboardClearSeconds)
+            {
+                cmbClipboardClearSeconds.SelectedItem = item;
+                break;
+            }
+        }
+
+        foreach (System.Windows.Controls.ComboBoxItem item in cmbAuditRetentionDays.Items)
+        {
+            if (int.TryParse(item.Tag?.ToString(), out var days) && days == s.AuditRetentionDays)
+            {
+                cmbAuditRetentionDays.SelectedItem = item;
+                break;
+            }
+        }
+
+        // Servicio 24/7 y DPAPI Auto-Unseal
+        var currentVaultDir = Path.GetDirectoryName(_vaultRepository.GetVaultPath()) ?? ArcaConstants.GetSharedServiceDataDirectory();
+        txtServiceVaultDir.Text = string.IsNullOrWhiteSpace(s.ServiceVaultDirectory)
+            ? currentVaultDir
+            : s.ServiceVaultDirectory;
+        chkPauseEmbeddedWhenServiceActive.IsChecked = s.PauseEmbeddedServerWhenServiceActive;
+
+        foreach (System.Windows.Controls.ComboBoxItem item in cmbServiceStartupMode.Items)
+        {
+            if (string.Equals(item.Tag?.ToString(), s.ServiceStartupMode, StringComparison.OrdinalIgnoreCase))
+            {
+                cmbServiceStartupMode.SelectedItem = item;
+                break;
+            }
+        }
+
+        RefreshServiceStatusUi();
+
         pnlSettings.Visibility = Visibility.Visible;
     }
 
@@ -1574,6 +2097,43 @@ public partial class MainWindow : Window
         var customBackup = txtCustomBackupDir.Text.Trim();
         var defaultExport = txtDefaultExportDir.Text.Trim();
 
+        int clipboardClearSeconds = 30;
+        if (cmbClipboardClearSeconds.SelectedItem is System.Windows.Controls.ComboBoxItem clipItem &&
+            int.TryParse(clipItem.Tag?.ToString(), out var parsedClipSecs))
+        {
+            clipboardClearSeconds = parsedClipSecs;
+        }
+
+        int auditRetentionDays = 90;
+        if (cmbAuditRetentionDays.SelectedItem is System.Windows.Controls.ComboBoxItem retItem &&
+            int.TryParse(retItem.Tag?.ToString(), out var parsedRetDays))
+        {
+            auditRetentionDays = parsedRetDays;
+        }
+
+        var current = _settingsService.Current;
+        var additionalAccounts = ParseAccountList(txtAdditionalPipeAccounts.Text);
+        var allowIis = chkAllowIisUsersOnPipe.IsChecked == true;
+        var singleInstance = chkSingleServerInstance.IsChecked == true;
+
+        var ipcAclChanged =
+            current.AllowIisUsersOnPipe != allowIis ||
+            current.AuditRetentionDays != auditRetentionDays ||
+            !(current.AdditionalAllowedPipeAccounts ?? []).SequenceEqual(additionalAccounts, StringComparer.OrdinalIgnoreCase);
+
+        var singleInstanceChanged = current.SingleServerInstancePerMachine != singleInstance;
+
+        var serviceStartupMode = "auto";
+        if (cmbServiceStartupMode.SelectedItem is System.Windows.Controls.ComboBoxItem startupItem &&
+            startupItem.Tag is string startupTag && !string.IsNullOrEmpty(startupTag))
+        {
+            serviceStartupMode = startupTag;
+        }
+
+        var pauseEmbedded = chkPauseEmbeddedWhenServiceActive.IsChecked == true;
+        var startupModeChanged = !string.Equals(current.ServiceStartupMode, serviceStartupMode, StringComparison.OrdinalIgnoreCase);
+
+        var serviceVaultDir = txtServiceVaultDir.Text.Trim();
         var updated = new AppSettings
         {
             AutoBackupEnabled = chkAutoBackupEnabled.IsChecked == true,
@@ -1582,12 +2142,38 @@ public partial class MainWindow : Window
             CustomBackupDirectory = string.IsNullOrWhiteSpace(customBackup) ? null : customBackup,
             DefaultExportDirectory = string.IsNullOrWhiteSpace(defaultExport) ? null : defaultExport,
             MinimizeToTrayOnClose = chkMinimizeToTray.IsChecked == true,
-                        Language = selectedLang,
-            AuditLoggingEnabled = chkAuditLogging.IsChecked == true
+            Language = selectedLang,
+            AuditLoggingEnabled = chkAuditLogging.IsChecked == true,
+            AllowIisUsersOnPipe = allowIis,
+            AdditionalAllowedPipeAccounts = additionalAccounts,
+            SingleServerInstancePerMachine = singleInstance,
+            AuditRetentionDays = auditRetentionDays,
+            ClipboardClearSeconds = clipboardClearSeconds,
+            AutoUnsealEnabled = DpapiAutoUnsealService.HasUnsealFile(_vaultRepository.GetVaultPath()),
+            ServiceVaultDirectory = string.IsNullOrWhiteSpace(serviceVaultDir) ? null : serviceVaultDir,
+            ServiceStartupMode = serviceStartupMode,
+            PauseEmbeddedServerWhenServiceActive = pauseEmbedded
         };
 
-                _settingsService.Save(updated);
+        _settingsService.Save(updated);
         LocalizationService.SetLanguage(updated.Language);
+
+        if (ipcAclChanged)
+        {
+            ReloadSecretServer(updated);
+        }
+        else
+        {
+            _secretServer.AuditService.IsEnabled = updated.AuditLoggingEnabled;
+        }
+
+        ApplyEmbeddedServerPolicy(updated);
+        UpdateStatusBar();
+
+        if (startupModeChanged && QueryWindowsServiceState(ArcaConstants.WindowsServiceName) != "NOT_INSTALLED")
+        {
+            _ = RunElevatedAsync("sc.exe", $"config \"{ArcaConstants.WindowsServiceName}\" start= {serviceStartupMode}");
+        }
 
         _autoBackupService.Configure(
             updated.CustomBackupDirectory,
@@ -1596,7 +2182,357 @@ public partial class MainWindow : Window
             updated.AutoBackupEnabled);
 
         pnlSettings.Visibility = Visibility.Collapsed;
-        NotificationService.ShowSuccess("Ajustes Guardados", "Preferencias actualizadas correctamente.", 3);
+
+        var savedMsg = ipcAclChanged
+            ? "Preferencias guardadas y servidor IPC recargado con las nuevas ACLs."
+            : "Preferencias actualizadas correctamente.";
+        if (singleInstanceChanged)
+        {
+            savedMsg += "\nEl modo de instancia única aplicará al reiniciar Arca.NET.";
+        }
+
+        NotificationService.ShowSuccess("Ajustes Guardados", savedMsg, 4);
+    }
+
+    private static List<string> ParseAccountList(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return [];
+
+        return raw
+            .Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(a => a.Trim())
+            .Where(a => !string.IsNullOrWhiteSpace(a))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private void RefreshServiceStatus_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshServiceStatusUi();
+        NotificationService.ShowInfo("Servicio 24/7", txtServiceStatusBadge.Text, 3);
+    }
+
+    private void RefreshServiceStatusUi()
+    {
+        var state = QueryWindowsServiceState(ArcaConstants.WindowsServiceName);
+        var isInstalled = state != "NOT_INSTALLED";
+        var isRunning = state == "RUNNING";
+
+        txtServiceStatusBadge.Text = state switch
+        {
+            "RUNNING" => LocalizationService.GetString("Service_Status_Running", "🟢 Activo (Sirviendo en arca-vault-service)"),
+            "STOPPED" => LocalizationService.GetString("Service_Status_Stopped", "🟡 Instalado pero detenido"),
+            _ => LocalizationService.GetString("Service_Status_NotInstalled", "⚪ No instalado (Usando servidor embebido WPF)")
+        };
+
+        btnInstallService.IsEnabled = !isInstalled;
+        btnStartService.IsEnabled = isInstalled && !isRunning;
+        btnStopService.IsEnabled = isRunning;
+        btnRestartService.IsEnabled = isInstalled;
+        btnUninstallService.IsEnabled = isInstalled;
+
+        var hasUnseal = DpapiAutoUnsealService.HasUnsealFile(_vaultRepository.GetVaultPath());
+        txtAutoUnsealStatus.Text = hasUnseal
+            ? LocalizationService.GetString("Service_AutoUnseal_Enabled", "🟢 Activo — Archivo vault.unseal protegido con DPAPI en esta máquina.")
+            : LocalizationService.GetString("Service_AutoUnseal_Disabled", "⚪ Desactivado — El servicio permanecerá bloqueado hasta activar Auto-Unseal.");
+
+        btnEnableAutoUnseal.IsEnabled = !hasUnseal;
+        btnRevokeAutoUnseal.IsEnabled = hasUnseal;
+    }
+
+    private string? ResolveServiceExecutablePath()
+    {
+        var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+        var candidates = new[]
+        {
+            Path.Combine(baseDir, "Service", "Arca.Service.exe"),
+            Path.Combine(baseDir, "Arca.Service.exe"),
+            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "Arca.Service", "bin", "Release", "net10.0", "Arca.Service.exe")),
+            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "Arca.Service", "bin", "Debug", "net10.0", "Arca.Service.exe"))
+        };
+
+        foreach (var path in candidates)
+        {
+            if (File.Exists(path))
+                return path;
+        }
+
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Seleccionar Arca.Service.exe",
+            Filter = "Arca.Service.exe|Arca.Service.exe|Ejecutables (*.exe)|*.exe"
+        };
+
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
+    private static async Task<(bool Success, string? Error)> RunElevatedAsync(string fileName, string arguments)
+    {
+        try
+        {
+            var isAdmin = new System.Security.Principal.WindowsPrincipal(
+                System.Security.Principal.WindowsIdentity.GetCurrent())
+                .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = fileName,
+                Arguments = arguments,
+                UseShellExecute = true,
+                WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
+                Verb = isAdmin ? "" : "runas"
+            };
+
+            using var proc = System.Diagnostics.Process.Start(psi);
+            if (proc == null)
+                return (false, "No se pudo iniciar el proceso de administración del servicio.");
+
+            await proc.WaitForExitAsync();
+            return proc.ExitCode == 0
+                ? (true, null)
+                : (false, $"El comando finalizó con código {proc.ExitCode}.");
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            return (false, "Operación cancelada por el usuario (UAC).");
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
+        }
+    }
+
+    private async void InstallService_Click(object sender, RoutedEventArgs e)
+    {
+        var serviceExe = ResolveServiceExecutablePath();
+        if (string.IsNullOrWhiteSpace(serviceExe))
+            return;
+
+        var vaultDir = string.IsNullOrWhiteSpace(txtServiceVaultDir.Text)
+            ? (Path.GetDirectoryName(_vaultRepository.GetVaultPath()) ?? ArcaConstants.GetSharedServiceDataDirectory())
+            : txtServiceVaultDir.Text.Trim();
+
+        var startupMode = (cmbServiceStartupMode.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag?.ToString() ?? "auto";
+        var scStart = startupMode switch
+        {
+            "delayed-auto" => "delayed-auto",
+            "demand" => "demand",
+            _ => "auto"
+        };
+
+        var escapedExe = serviceExe.Replace("'", "''");
+        var escapedDir = vaultDir.Replace("'", "''");
+        var svcName = ArcaConstants.WindowsServiceName;
+
+        var script =
+            $"New-Item -ItemType Directory -Path '{escapedDir}' -Force | Out-Null; " +
+            $"$bin = '\"' + '{escapedExe}' + '\" --Arca:VaultDirectory=\"' + '{escapedDir}' + '\"'; " +
+            $"sc.exe create '{svcName}' binPath= $bin start= {scStart} DisplayName= 'Arca.NET Vault Service' | Out-Null; " +
+            $"sc.exe description '{svcName}' 'Servicio 24/7 de Arca.NET para secretos locales via Named Pipes.' | Out-Null; " +
+            $"sc.exe failure '{svcName}' reset= 86400 actions= restart/5000/restart/15000/restart/30000 | Out-Null; " +
+            $"Start-Service -Name '{svcName}' -ErrorAction SilentlyContinue";
+
+        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        var (ok, err) = await RunElevatedAsync("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -EncodedCommand {encoded}");
+
+        await Task.Delay(600);
+        RefreshServiceStatusUi();
+        ApplyEmbeddedServerPolicy(_settingsService.Current);
+        UpdateStatusBar();
+
+        if (ok)
+        {
+            NotificationService.ShowSuccess("Servicio Instalado", "ArcaVaultService instalado e iniciado correctamente.", 4);
+        }
+        else
+        {
+            NotificationService.ShowWarning("Instalación del Servicio", err ?? "No se pudo completar la instalación.");
+        }
+    }
+
+    private async void StartService_Click(object sender, RoutedEventArgs e)
+    {
+        var (ok, err) = await RunElevatedAsync("sc.exe", $"start \"{ArcaConstants.WindowsServiceName}\"");
+        await Task.Delay(700);
+        RefreshServiceStatusUi();
+        ApplyEmbeddedServerPolicy(_settingsService.Current);
+        UpdateStatusBar();
+
+        if (ok) NotificationService.ShowSuccess("Servicio Iniciado", "ArcaVaultService está activo en arca-vault-service.", 3);
+        else NotificationService.ShowWarning("Iniciar Servicio", err ?? "No se pudo iniciar el servicio.");
+    }
+
+    private async void StopService_Click(object sender, RoutedEventArgs e)
+    {
+        var (ok, err) = await RunElevatedAsync("sc.exe", $"stop \"{ArcaConstants.WindowsServiceName}\"");
+        await Task.Delay(700);
+        RefreshServiceStatusUi();
+        ApplyEmbeddedServerPolicy(_settingsService.Current);
+        UpdateStatusBar();
+
+        if (ok) NotificationService.ShowSuccess("Servicio Detenido", "ArcaVaultService detenido. Ahora puedes actualizar binarios con seguridad.", 4);
+        else NotificationService.ShowWarning("Detener Servicio", err ?? "No se pudo detener el servicio.");
+    }
+
+    private async void RestartService_Click(object sender, RoutedEventArgs e)
+    {
+        var script = $"Restart-Service -Name '{ArcaConstants.WindowsServiceName}' -Force";
+        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        var (ok, err) = await RunElevatedAsync("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -EncodedCommand {encoded}");
+
+        await Task.Delay(800);
+        RefreshServiceStatusUi();
+        ApplyEmbeddedServerPolicy(_settingsService.Current);
+        UpdateStatusBar();
+
+        if (ok) NotificationService.ShowSuccess("Servicio Reiniciado", "ArcaVaultService reiniciado correctamente.", 3);
+        else NotificationService.ShowWarning("Reiniciar Servicio", err ?? "No se pudo reiniciar el servicio.");
+    }
+
+    private async void UninstallService_Click(object sender, RoutedEventArgs e)
+    {
+        var confirmed = await DialogService.ConfirmDangerousAsync(
+            "Quitar Servicio de Windows",
+            "¿Deseas detener y desinstalar ArcaVaultService?\n\nTus archivos del baúl (vault.vlt y vault.keys) NO serán eliminados.",
+            "Quitar Servicio",
+            "Cancelar");
+
+        if (!confirmed) return;
+
+        var svcName = ArcaConstants.WindowsServiceName;
+        var script =
+            $"Stop-Service -Name '{svcName}' -Force -ErrorAction SilentlyContinue; " +
+            $"Start-Sleep -Milliseconds 600; " +
+            $"sc.exe delete '{svcName}' | Out-Null";
+        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        var (ok, err) = await RunElevatedAsync("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -EncodedCommand {encoded}");
+
+        await Task.Delay(800);
+        RefreshServiceStatusUi();
+        ApplyEmbeddedServerPolicy(_settingsService.Current);
+        UpdateStatusBar();
+
+        if (ok)
+        {
+            NotificationService.ShowSuccess("Servicio Eliminado", "ArcaVaultService fue desinstalado. El baúl permanece intacto y disponible en la app.", 5);
+        }
+        else
+        {
+            NotificationService.ShowWarning("Quitar Servicio", err ?? "No se pudo desinstalar el servicio.");
+        }
+    }
+
+    private static string QueryWindowsServiceState(string serviceName)
+    {
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "sc.exe",
+                Arguments = $"query \"{serviceName}\"",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+
+            using var proc = System.Diagnostics.Process.Start(psi);
+            if (proc == null) return "NOT_INSTALLED";
+            var output = proc.StandardOutput.ReadToEnd();
+            proc.WaitForExit(2000);
+
+            if (output.Contains("RUNNING", StringComparison.OrdinalIgnoreCase))
+                return "RUNNING";
+            if (output.Contains("STOPPED", StringComparison.OrdinalIgnoreCase) ||
+                output.Contains("PAUSED", StringComparison.OrdinalIgnoreCase))
+                return "STOPPED";
+        }
+        catch { }
+
+        return "NOT_INSTALLED";
+    }
+
+    private async void EnableAutoUnseal_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var vaultPath = _vaultRepository.GetVaultPath();
+            var metadata = await _vaultRepository.LoadMetadataAsync();
+            if (metadata == null)
+            {
+                NotificationService.ShowError("Auto-Unseal", "No se encontró el archivo del baúl.");
+                return;
+            }
+
+            DpapiAutoUnsealService.SealKey(vaultPath, _derivedKey, metadata.Salt, UnsealScope.LocalMachine);
+
+            var current = _settingsService.Current;
+            current.AutoUnsealEnabled = true;
+            _settingsService.Save(current);
+
+            RefreshServiceStatusUi();
+            NotificationService.ShowSuccess(
+                "Auto-Unseal Activado",
+                "Clave sellada con Windows DPAPI en esta máquina. Arca.Service podrá desbloquear el baúl automáticamente 24/7.",
+                5);
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Error Auto-Unseal", ex.Message);
+        }
+    }
+
+    private async void RevokeAutoUnseal_Click(object sender, RoutedEventArgs e)
+    {
+        var confirmed = await DialogService.ConfirmDangerousAsync(
+            "Revocar Auto-Unseal DPAPI",
+            "Se sobrescribirá y eliminará vault.unseal.\n\nSi Arca.Service está ejecutándose, bloqueará el baúl automáticamente hasta volver a activar Auto-Unseal.",
+            "Revocar",
+            "Cancelar");
+
+        if (!confirmed) return;
+
+        try
+        {
+            DpapiAutoUnsealService.RevokeUnsealFile(_vaultRepository.GetVaultPath());
+
+            var current = _settingsService.Current;
+            current.AutoUnsealEnabled = false;
+            _settingsService.Save(current);
+
+            RefreshServiceStatusUi();
+            NotificationService.ShowSuccess("Auto-Unseal Revocado", "Archivo vault.unseal eliminado de forma segura.", 4);
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Error", ex.Message);
+        }
+    }
+
+    private void BrowseServiceVaultDir_Click(object sender, RoutedEventArgs e)
+    {
+        using var dialog = new System.Windows.Forms.FolderBrowserDialog
+        {
+            Description = "Selecciona la carpeta del baúl que usará ArcaVaultService (ej. C:\\ProgramData\\Arca)",
+            UseDescriptionForTitle = true
+        };
+
+        if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+        {
+            txtServiceVaultDir.Text = dialog.SelectedPath;
+        }
+    }
+
+    private void CopyServiceInstallCmd_Click(object sender, RoutedEventArgs e)
+    {
+        var targetDir = string.IsNullOrWhiteSpace(txtServiceVaultDir.Text)
+            ? (Path.GetDirectoryName(_vaultRepository.GetVaultPath()) ?? ArcaConstants.GetSharedServiceDataDirectory())
+            : txtServiceVaultDir.Text.Trim();
+
+        var cmd = $".\\Install-ArcaService.ps1 -VaultDirectory \"{targetDir}\"";
+        Clipboard.SetText(cmd);
+        NotificationService.ShowSuccess("Comando Copiado", "Ejecútalo en PowerShell como Administrador dentro de la carpeta Arca.Service\\Scripts.", 5);
     }
 
     #endregion
@@ -1686,9 +2622,8 @@ public partial class MainWindow : Window
 
     private void LockButton_Click(object sender, RoutedEventArgs e)
     {
-        _secretServer.Stop();
-        Array.Clear(_derivedKey, 0, _derivedKey.Length);
-
+        // ShowLoginWindow desuscribe OnMainWindowClosing y cierra MainWindow,
+        // ejecutando OnClosed (detiene servidor, limpia colecciones y borra _derivedKey de RAM).
         if (Application.Current is App app)
         {
             app.ShowLoginWindow();

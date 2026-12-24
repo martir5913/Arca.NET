@@ -43,7 +43,7 @@ public partial class LoginWindow : Window
         _keyDerivationService = new KeyDerivationService();
         _vaultRepository = new BinaryVaultRepository(_aesGcmService, vaultPath);
 
-        // Mostrar versiÛn en header y status bar
+        // Mostrar versi√≥n en header y status bar
         var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
         var versionText = v != null ? $"v{v.Major}.{v.Minor}.{v.Build}" : "";
         txtHeaderVersion.Text = versionText;
@@ -62,7 +62,7 @@ public partial class LoginWindow : Window
                 : path;
             VaultStatus.Text = displayPath;
 
-            // Mostrar secciÛn de contraseÒa
+            // Mostrar secci√≥n de contrase√±a
             PasswordSection.Visibility = Visibility.Visible;
             NoVaultMessage.Visibility = Visibility.Collapsed;
             CreateVaultButton.Visibility = Visibility.Collapsed;
@@ -73,7 +73,7 @@ public partial class LoginWindow : Window
         {
             VaultStatus.Text = "";
 
-            // Ocultar secciÛn de contraseÒa, mostrar mensaje
+            // Ocultar secci√≥n de contrase√±a, mostrar mensaje
             PasswordSection.Visibility = Visibility.Collapsed;
             NoVaultMessage.Visibility = Visibility.Visible;
             CreateVaultButton.Visibility = Visibility.Visible;
@@ -98,15 +98,22 @@ public partial class LoginWindow : Window
             return;
         }
 
-        // Verificar si est· bloqueado por fuerza bruta
-        if (_failedAttempts >= MaxFailedAttempts && DateTime.UtcNow < _lockoutUntil)
+        // Verificar si est√° bloqueado por fuerza bruta
+        if (_failedAttempts >= MaxFailedAttempts)
         {
-            var remainingLockout = _lockoutUntil - DateTime.UtcNow;
-            ShowError(ErrorMessage, $"Too many failed attempts. Please try again in {remainingLockout.TotalMinutes} minutes.");
-            return;
+            if (DateTime.UtcNow < _lockoutUntil)
+            {
+                var remainingLockout = _lockoutUntil - DateTime.UtcNow;
+                ShowError(ErrorMessage, $"Too many failed attempts. Please try again in {Math.Ceiling(remainingLockout.TotalMinutes)} minute(s).");
+                return;
+            }
+
+            // Ventana de bloqueo expirada: reiniciar contador para el siguiente ciclo
+            _failedAttempts = 0;
         }
 
         ShowLoading("Unlocking vault...");
+        byte[]? derivedKey = null;
 
         try
         {
@@ -119,25 +126,32 @@ public partial class LoginWindow : Window
             }
 
             // Derive key from password
-            var derivedKey = await Task.Run(() =>
+            derivedKey = await Task.Run(() =>
                 _keyDerivationService.DeriveKey(password, metadata.Salt));
 
             // Try to load secrets to verify the password
             await _vaultRepository.LoadSecretsAsync(derivedKey);
 
-            // Success - store key and open main window via App
-            DerivedKey = derivedKey;
-            _failedAttempts = 0; // Reset failed attempts on success
+            // Success - hand off key to MainWindow without retaining extra reference here
+            _failedAttempts = 0;
             HideLoading();
+
+            var keyToHandOff = derivedKey;
+            derivedKey = null;
 
             // Usar App para abrir MainWindow
             if (Application.Current is App app)
             {
-                app.ShowMainWindow(derivedKey, _vaultRepository, _aesGcmService, _keyDerivationService);
+                app.ShowMainWindow(keyToHandOff, _vaultRepository, _aesGcmService, _keyDerivationService);
             }
         }
         catch (System.Security.Cryptography.AuthenticationTagMismatchException)
         {
+            if (derivedKey != null)
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(derivedKey);
+            }
+
             _failedAttempts++; // Incrementar contador de intentos fallidos
             if (_failedAttempts >= MaxFailedAttempts)
             {
@@ -155,6 +169,11 @@ public partial class LoginWindow : Window
         }
         catch (Exception ex)
         {
+            if (derivedKey != null)
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(derivedKey);
+            }
+
             HideLoading();
             ShowError(ErrorMessage, $"Error: {ex.Message}");
         }
@@ -286,7 +305,7 @@ public partial class LoginWindow : Window
 
         var vaultPath = openDialog.FileName;
 
-        // Verificar que sea un vault v·lido
+        // Verificar que sea un vault v√°lido
         try
         {
             // Crear nuevo repository apuntando al vault seleccionado
@@ -299,7 +318,7 @@ public partial class LoginWindow : Window
                 return;
             }
 
-            // Verificar que sea un vault v·lido intentando leer metadata
+            // Verificar que sea un vault v√°lido intentando leer metadata
             var metadata = newRepository.LoadMetadataAsync().GetAwaiter().GetResult();
             if (metadata == null)
             {

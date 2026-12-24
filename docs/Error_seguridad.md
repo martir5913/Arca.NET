@@ -2,7 +2,7 @@
 
 **Fecha:** 26 de Octubre de 2026  
 **Sistema Evaluado:** Baúl de Secretos Corporativo `Arca.NET` (SDK & Daemon IPC)  
-**Proyecto:** Portal de Pagos (`PortalPagos`)  
+**Proyecto:** Aplicativo Demo (`ProyectoEjemplo`)  
 **Clasificación:** Confidencial / Seguridad de la Información  
 
 ---
@@ -31,7 +31,7 @@ Específicamente, una API Key destinada a operar de manera aislada dentro de una
                  └──────────────────────────────┬──────────────────────────────┘
                                                 ▼
                                ┌─────────────────────────────────┐
-                               │  API Key: arca_I0AWaebwZT...    │
+                               │  API Key: arca_REDACTED_DEMO... │
                                │  (Recuperó 20 secretos)         │
                                └─────────────────────────────────┘
 ```
@@ -58,7 +58,7 @@ En la configuración local del cliente existía una discrepancia de nomenclatura
 - Baúl Arca.NET: `"Portal_Pagos"` (con guion bajo).
 
 Al no coincidir el nombre exacto de la carpeta, la consulta por carpeta retornó vacío. El código cliente, diseñado con un mecanismo de tolerancia/fallback, procedió a consultar las llaves disponibles mediante `ListKeysAsync()`. Como resultado:
-- El aplicativo cargó en memoria la cadena de conexión de la raíz, la cual apuntaba a `DB_Autorizaciones_Dev` (perteneciente a otro proyecto), en lugar de abortar la ejecución.
+- El aplicativo cargó en memoria la cadena de conexión de la raíz, la cual apuntaba a `DB_OtroProyecto_Dev` (perteneciente a otro proyecto), en lugar de abortar la ejecución.
 
 ---
 
@@ -135,7 +135,7 @@ Si el equipo de desarrollo tiene gobernanza sobre el código fuente de `Arca.NET
 - [x] Implementar aislamiento estricto y denegación por defecto en `EmbeddedSecretServer.cs` (Arca.NET Server).
 - [ ] Eliminar en `ArcaConfigurationExtensions.cs` la llamada a `ListKeysAsync()` y la consulta de claves raíz sin prefijo.
 - [ ] Depurar en la interfaz de Arca.NET los secretos sueltos en la raíz para evitar que queden accesibles a otras API Keys.
-- [ ] Actualizar en Arca.NET el valor de `Portal_Pagos:ConnectionStrings:cadena` con la cadena de conexión definitiva hacia `DB_PortalPagos_Dev`.
+- [ ] Actualizar en Arca.NET el valor de `Proyecto_Ejemplo:ConnectionStrings:cadena` con la cadena de conexión definitiva hacia `DB_ProyectoEjemplo_Dev`.
 
 ---
 

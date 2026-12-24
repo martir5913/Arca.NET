@@ -358,6 +358,104 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+
+        <!-- Non-Invasive Help Tooltip Style -->
+        <Style TargetType="ToolTip">
+            <Setter Property="Background" Value="#0b1528"/>
+            <Setter Property="Foreground" Value="#e2e8f0"/>
+            <Setter Property="BorderBrush" Value="#4ecdc4"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="MaxWidth" Value="340"/>
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" TextWrapping="Wrap" LineHeight="17"/>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Subtle (?) Help Badge -->
+        <Style x:Key="HelpBadge" TargetType="Border">
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Background" Value="#1f2f4d"/>
+            <Setter Property="BorderBrush" Value="#4ecdc4"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Margin" Value="6,0,0,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Help"/>
+            <Setter Property="ToolTipService.InitialShowDelay" Value="120"/>
+            <Setter Property="ToolTipService.ShowDuration" Value="18000"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#4ecdc4"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Modern Settings TabControl & TabItem -->
+        <Style x:Key="SettingsTabItem" TargetType="TabItem">
+            <Setter Property="Foreground" Value="#94a3b8"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="14,9"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="TabBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="Transparent"
+                                BorderThickness="0,0,0,2"
+                                CornerRadius="6,6,0,0"
+                                Padding="{TemplateBinding Padding}"
+                                Margin="0,0,4,0">
+                            <ContentPresenter x:Name="ContentSite"
+                                              VerticalAlignment="Center"
+                                              HorizontalAlignment="Center"
+                                              ContentSource="Header"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBorder" Property="Background" Value="#1f2f4d"/>
+                                <Setter Property="Foreground" Value="#ffffff"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="TabBorder" Property="Background" Value="#16213e"/>
+                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="#4ecdc4"/>
+                                <Setter Property="Foreground" Value="#4ecdc4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SettingsTabControl" TargetType="TabControl">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Border Grid.Row="0" BorderBrush="#223354" BorderThickness="0,0,0,1" Margin="0,0,0,12">
+                                <TabPanel x:Name="HeaderPanel" IsItemsHost="True"/>
+                            </Border>
+                            <ContentPresenter Grid.Row="1" x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -377,10 +475,10 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="🔐" FontSize="24" VerticalAlignment="Center"/>
+                    <TextBlock Text="🔐" FontSize="24" Foreground="#4ecdc4" VerticalAlignment="Center"/>
                     <TextBlock Text="ARCA" FontSize="22" FontWeight="Bold" Foreground="#e94560"
                                Margin="10,0,0,0" VerticalAlignment="Center"/>
-                    <TextBlock Text="Vault Manager" FontSize="13" Foreground="#8e9bb0"
+                    <TextBlock Text="{DynamicResource Header_Tagline}" FontSize="13" Foreground="#8e9bb0"
                                Margin="8,0,0,0" VerticalAlignment="Center"/>
                     <Border Background="#2a2a4e" CornerRadius="4" Padding="6,2" Margin="10,0,0,0" VerticalAlignment="Center">
                         <TextBlock x:Name="txtHeaderVersion" FontSize="11" Foreground="#4ecdc4" FontWeight="Bold"/>
@@ -389,11 +487,11 @@
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                     <Button Content="{DynamicResource Btn_About}" Style="{StaticResource ToolbarButton}"
-                            Click="AboutButton_Click" ToolTip="Acerca de Arca.NET" Margin="0,0,8,0"/>
+                            Click="AboutButton_Click" ToolTip="{DynamicResource Tooltip_About}" Margin="0,0,8,0"/>
                     <Button Content="{DynamicResource Btn_Settings}" Style="{StaticResource ToolbarButton}"
-                            Click="SettingsButton_Click" ToolTip="Configuración general y respaldos" Margin="0,0,8,0"/>
+                            Click="SettingsButton_Click" ToolTip="{DynamicResource Tooltip_Settings}" Margin="0,0,8,0"/>
                     <Button Content="{DynamicResource Btn_Lock}" Style="{StaticResource IconButton}"
-                            Click="LockButton_Click" ToolTip="Bloquear Baúl" Margin="5,0,0,0" FontSize="13" Foreground="#ff6b6b"/>
+                            Click="LockButton_Click" ToolTip="{DynamicResource Tooltip_Lock}" Margin="5,0,0,0" FontSize="13" Foreground="#ff6b6b"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -412,7 +510,7 @@
                 <!-- Search -->
                 <TextBox x:Name="txtSearch"
                          Style="{StaticResource ModernTextBox}"
-                         Tag="🔍 Buscar secretos por clave, valor, entorno o tag..."
+                         Tag="{DynamicResource Search_Placeholder}"
                          Width="340"
                          HorizontalAlignment="Left"
                          TextChanged="SearchBox_TextChanged"/>
@@ -422,21 +520,21 @@
                         Content="{DynamicResource Btn_Backup}"
                         Style="{StaticResource ToolbarButton}"
                         Click="BackupButton_Click"
-                        ToolTip="Exportar o Importar baúl"/>
+                        ToolTip="{DynamicResource Tooltip_Backup}"/>
 
                 <!-- Audit Log Button -->
                 <Button Grid.Column="2"
                         Content="{DynamicResource Btn_Audit}"
                         Style="{StaticResource ToolbarButton}"
                         Click="AuditLogButton_Click"
-                        ToolTip="Ver registro de accesos"/>
+                        ToolTip="{DynamicResource Tooltip_Audit}"/>
 
                 <!-- API Keys Button -->
                 <Button Grid.Column="3"
                         Content="{DynamicResource Btn_ApiKeys}"
                         Style="{StaticResource ToolbarButton}"
                         Click="ApiKeysButton_Click"
-                        ToolTip="Gestionar API Keys por Proyecto o Secreto"/>
+                        ToolTip="{DynamicResource Tooltip_ApiKeys}"/>
 
                 <!-- Add Button -->
                 <Button Grid.Column="4"
@@ -465,7 +563,7 @@
                     <!-- Sidebar Header -->
                     <Grid Grid.Row="0" Margin="4,2,4,10">
                         <TextBlock Text="{DynamicResource Sidebar_Title}" FontSize="11" FontWeight="Bold" Foreground="#8e9bb0" VerticalAlignment="Center"/>
-                        <Button Content="➕" Style="{StaticResource IconButton}" Padding="6,2" FontSize="12" HorizontalAlignment="Right" ToolTip="Crear Nueva Carpeta / Proyecto" Click="AddFolderButton_Click"/>
+                        <Button Content="➕" Style="{StaticResource IconButton}" Padding="6,2" FontSize="12" HorizontalAlignment="Right" ToolTip="{DynamicResource Sidebar_NewFolder_Tooltip}" Click="AddFolderButton_Click"/>
                     </Grid>
 
                     <!-- Folder List -->
@@ -492,7 +590,7 @@
                                             <!-- Delete Folder Button (only on user custom folders) -->
                                             <Button Grid.Column="3" Content="✕" Style="{StaticResource IconButton}" 
                                                     Padding="4,2" FontSize="10" Margin="4,0,0,0" Foreground="#ff6b6b"
-                                                    Visibility="{Binding DeleteVisibility}" ToolTip="Eliminar carpeta"
+                                                    Visibility="{Binding DeleteVisibility}" ToolTip="{DynamicResource Folder_Delete_Tooltip}"
                                                     Click="DeleteFolderButton_Click" Tag="{Binding}"/>
                                         </Grid>
                                     </Border>
@@ -510,19 +608,64 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- Folder Active Header & Info -->
+                <!-- Folder Active Header & Bulk Actions -->
                 <Grid Grid.Row="0" Margin="2,0,0,10">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox x:Name="chkSelectAllSecrets"
+                                  VerticalAlignment="Center"
+                                  Margin="0,0,10,0"
+                                  ToolTip="{DynamicResource Bulk_SelectAll}"
+                                  Click="SelectAllSecretsCheckBox_Click"/>
                         <TextBlock x:Name="txtActiveFolderTitle" Text="📁 Todos los secretos" FontSize="17" FontWeight="Bold" Foreground="#ffffff"/>
                         <TextBlock x:Name="txtActiveFolderSubtitle" Text="(0 secretos)" FontSize="12" Foreground="#8e9bb0" Margin="8,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
+
+                    <Border x:Name="pnlBulkActions"
+                            Grid.Column="1"
+                            Background="#16213e"
+                            BorderBrush="#223354"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="8,4"
+                            Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="txtBulkSelectedCount"
+                                       Text="0 seleccionados"
+                                       Foreground="#4ecdc4"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,0"/>
+                            <Button Content="{DynamicResource Bulk_CopyToFolder}"
+                                    Style="{StaticResource ToolbarButton}"
+                                    Padding="8,4" FontSize="11" Margin="0,0,4,0"
+                                    Click="BulkCopySecretsButton_Click"
+                                    ToolTip="{DynamicResource Bulk_Copy_Tooltip}"/>
+                            <Button Content="{DynamicResource Bulk_MoveToFolder}"
+                                    Style="{StaticResource ToolbarButton}"
+                                    Padding="8,4" FontSize="11" Margin="0,0,4,0"
+                                    Click="BulkMoveSecretsButton_Click"
+                                    ToolTip="{DynamicResource Bulk_Move_Tooltip}"/>
+                            <Button Content="{DynamicResource Bulk_ClearSelection}"
+                                    Style="{StaticResource IconButton}"
+                                    Foreground="#94a3b8"
+                                    Padding="6,4" FontSize="11"
+                                    Click="ClearSecretSelectionButton_Click"
+                                    ToolTip="{DynamicResource Bulk_Clear_Tooltip}"/>
+                        </StackPanel>
+                    </Border>
                 </Grid>
 
                 <!-- Empty State Banner -->
                 <Border x:Name="pnlEmptyFolderState" Grid.Row="1" Background="#16213e" CornerRadius="8" Padding="30" 
                         BorderBrush="#0f3460" BorderThickness="1" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center">
                     <StackPanel HorizontalAlignment="Center">
-                        <TextBlock Text="📂" FontSize="40" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                        <TextBlock Text="📂" FontSize="40" Foreground="#4ecdc4" HorizontalAlignment="Center" Margin="0,0,0,10"/>
                         <TextBlock Text="{DynamicResource Folder_Empty_Title}" FontSize="16" FontWeight="Bold" Foreground="#e8e8e8" HorizontalAlignment="Center"/>
                         <TextBlock Text="{DynamicResource Folder_Empty_Subtitle}" FontSize="12" Foreground="#8e9bb0" HorizontalAlignment="Center" Margin="0,5,0,20"/>
                         <Button Content="{DynamicResource Btn_AddSecretHere}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center" Click="AddSecretToCurrentFolder_Click"/>
@@ -537,11 +680,19 @@
                                 <Border Background="#16213e" CornerRadius="8" Margin="0,0,0,10" Padding="15" BorderBrush="#0f3460" BorderThickness="1">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
 
-                                        <StackPanel>
+                                        <CheckBox Grid.Column="0"
+                                                  IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,12,0"
+                                                  Click="SecretSelectionCheckBox_Click"
+                                                  ToolTip="{DynamicResource Card_Select_Tooltip}"/>
+
+                                        <StackPanel Grid.Column="1">
                                             <!-- Badges: Folder & Environment -->
                                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                                 <Border Background="#2a2a4e" CornerRadius="4" Padding="6,2" Margin="0,0,6,0" Visibility="{Binding FolderVisibility}">
@@ -564,19 +715,20 @@
                                             <!-- Secret Value (Masked/Unmasked) -->
                                             <Border Background="#0f3460" CornerRadius="4" Padding="8,5" Margin="0,8,0,0" HorizontalAlignment="Left">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="Valor: " Foreground="#888" FontSize="11" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{DynamicResource Card_Value_Label}" Foreground="#888" FontSize="11" VerticalAlignment="Center"/>
                                                     <TextBlock Text="{Binding DisplayValue}" Foreground="#2ed573" FontFamily="Consolas" FontSize="12" VerticalAlignment="Center" Margin="5,0,0,0"/>
                                                 </StackPanel>
                                             </Border>
                                         </StackPanel>
 
                                         <!-- Action Buttons with High Contrast -->
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Content="{Binding RevealIcon}" Style="{StaticResource CardActionButton}" Click="ToggleRevealSecretButton_Click" ToolTip="Mostrar/Ocultar valor" Tag="{Binding}"/>
-                                            <Button Content="📋" Style="{StaticResource CardActionButton}" Click="CopyValueButton_Click" ToolTip="Copiar valor" Tag="{Binding Value}"/>
-                                            <Button Content="📁" Style="{StaticResource CardActionButton}" Click="QuickMoveSecretButton_Click" ToolTip="Mover a otra carpeta" Tag="{Binding}"/>
-                                            <Button Content="✏️" Style="{StaticResource CardActionButton}" Click="EditSecretButton_Click" ToolTip="Editar" Tag="{Binding}"/>
-                                            <Button Content="🗑️" Style="{StaticResource CardActionButton}" Click="DeleteSecretButton_Click" ToolTip="Eliminar" Tag="{Binding Id}"/>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="{Binding RevealIcon}" Style="{StaticResource CardActionButton}" Click="ToggleRevealSecretButton_Click" ToolTip="{DynamicResource Card_Action_Toggle}" Tag="{Binding}"/>
+                                            <Button Content="📋" Style="{StaticResource CardActionButton}" Click="CopyValueButton_Click" ToolTip="{DynamicResource Card_Action_Copy}" Tag="{Binding Value}"/>
+                                            <Button Content="📑" Style="{StaticResource CardActionButton}" Click="QuickCopySecretButton_Click" ToolTip="{DynamicResource Card_Action_CopyToFolder}" Tag="{Binding}"/>
+                                            <Button Content="📁" Style="{StaticResource CardActionButton}" Click="QuickMoveSecretButton_Click" ToolTip="{DynamicResource Card_Action_Move}" Tag="{Binding}"/>
+                                            <Button Content="✏️" Style="{StaticResource CardActionButton}" Click="EditSecretButton_Click" ToolTip="{DynamicResource Card_Action_Edit}" Tag="{Binding}"/>
+                                            <Button Content="🗑️" Style="{StaticResource CardActionButton}" Click="DeleteSecretButton_Click" ToolTip="{DynamicResource Card_Action_Delete}" Tag="{Binding Id}"/>
                                         </StackPanel>
                                     </Grid>
                                 </Border>
@@ -630,19 +782,19 @@
                     </Grid>
 
                     <!-- Folder Selection -->
-                    <TextBlock Text="Carpeta / Proyecto (Opcional)" Foreground="#aaa" FontSize="12" Margin="0,0,0,5"/>
+                    <TextBlock Text="{DynamicResource Dialog_Folder_Label}" Foreground="#aaa" FontSize="12" Margin="0,0,0,5"/>
                     <ComboBox x:Name="cmbSecretFolder"
                               IsEditable="True"
                               Style="{StaticResource ModernComboBox}"
                               Margin="0,0,0,12"/>
 
                     <!-- Key with Quick Templates -->
-                    <TextBlock Text="Clave (Nombre del Secreto)" Foreground="#aaa" FontSize="12" Margin="0,0,0,5"/>
-                    <TextBox x:Name="txtSecretKey" Style="{StaticResource ModernTextBox}" Tag="Ej: ConnectionStrings:cadena, JwtSettings:SecretKey..."/>
+                    <TextBlock Text="{DynamicResource Dialog_Key_Label}" Foreground="#aaa" FontSize="12" Margin="0,0,0,5"/>
+                    <TextBox x:Name="txtSecretKey" Style="{StaticResource ModernTextBox}" Tag="{DynamicResource Dialog_Key_Placeholder}"/>
 
                     <!-- Quick Templates -->
                     <WrapPanel Margin="0,6,0,12">
-                        <TextBlock Text="Plantillas: " Foreground="#666" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,6"/>
+                        <TextBlock Text="{DynamicResource Dialog_Templates_Label}" Foreground="#666" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,6"/>
                         <Button Content="ConnectionStrings:" Style="{StaticResource ChipButton}" Click="QuickTemplate_Click" Tag="ConnectionStrings:"/>
                         <Button Content="JwtSettings:" Style="{StaticResource ChipButton}" Click="QuickTemplate_Click" Tag="JwtSettings:"/>
                         <Button Content="Security:" Style="{StaticResource ChipButton}" Click="QuickTemplate_Click" Tag="Security:"/>
@@ -652,18 +804,18 @@
 
                     <!-- Value with Generator -->
                     <Grid Margin="0,0,0,5">
-                        <TextBlock Text="Valor del Secreto" Foreground="#aaa" FontSize="12" VerticalAlignment="Center"/>
+                        <TextBlock Text="{DynamicResource Dialog_Value_Label}" Foreground="#aaa" FontSize="12" VerticalAlignment="Center"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="🎲 Password" Style="{StaticResource ChipButton}" Margin="0,0,4,0" Click="GeneratePassword_Click" ToolTip="Generar contraseña segura"/>
-                            <Button Content="🔑 AES-256" Style="{StaticResource ChipButton}" Margin="0" Click="GenerateAesKey_Click" ToolTip="Generar llave AES Base64"/>
+                            <Button Content="🎲 Password" Style="{StaticResource ChipButton}" Margin="0,0,4,0" Click="GeneratePassword_Click" ToolTip="{DynamicResource Dialog_GenPassword_Tooltip}"/>
+                            <Button Content="🔑 AES-256" Style="{StaticResource ChipButton}" Margin="0" Click="GenerateAesKey_Click" ToolTip="{DynamicResource Dialog_GenAes_Tooltip}"/>
                         </StackPanel>
                     </Grid>
-                    <TextBox x:Name="txtSecretValue" Style="{StaticResource ModernTextBox}" Margin="0,0,0,12" Tag="Valor confidencial del secreto..."/>
+                    <TextBox x:Name="txtSecretValue" Style="{StaticResource ModernTextBox}" Margin="0,0,0,12" Tag="{DynamicResource Dialog_Value_Placeholder}"/>
 
                     <!-- Environment (Optional) -->
-                    <TextBlock Text="Entorno (Opcional)" Foreground="#aaa" FontSize="12" Margin="0,0,0,5"/>
+                    <TextBlock Text="{DynamicResource Dialog_Environment_Label}" Foreground="#aaa" FontSize="12" Margin="0,0,0,5"/>
                     <ComboBox x:Name="cmbSecretEnvironment" Style="{StaticResource ModernComboBox}" Margin="0,0,0,12">
-                        <ComboBoxItem Content="(Sin entorno)" IsSelected="True"/>
+                        <ComboBoxItem Content="{DynamicResource Dialog_NoEnvironment}" IsSelected="True"/>
                         <ComboBoxItem Content="Development"/>
                         <ComboBoxItem Content="QA"/>
                         <ComboBoxItem Content="Staging"/>
@@ -671,8 +823,8 @@
                     </ComboBox>
 
                     <!-- Description -->
-                    <TextBlock Text="Descripción (Opcional)" Foreground="#aaa" FontSize="12" Margin="0,0,0,5"/>
-                    <TextBox x:Name="txtSecretDescription" Style="{StaticResource ModernTextBox}" Tag="Opcional: Breve nota o propósito..."/>
+                    <TextBlock Text="{DynamicResource Dialog_Description_Label}" Foreground="#aaa" FontSize="12" Margin="0,0,0,5"/>
+                    <TextBox x:Name="txtSecretDescription" Style="{StaticResource ModernTextBox}" Tag="{DynamicResource Dialog_Description_Placeholder}"/>
 
                     <TextBlock x:Name="txtDialogError"
                                Foreground="#ff6b6b" FontSize="12"
@@ -680,11 +832,11 @@
                                Visibility="Collapsed"/>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-                        <Button Content="Cancelar"
+                        <Button Content="{DynamicResource Btn_Cancel}"
                                 Style="{StaticResource IconButton}"
                                 Padding="15,10"
                                 Click="CancelDialogButton_Click"/>
-                        <Button Content="💾 Guardar"
+                        <Button Content="{DynamicResource Btn_Save}"
                                 Style="{StaticResource PrimaryButton}"
                                 Margin="10,0,0,0"
                                 Click="SaveSecretButton_Click"/>
@@ -693,24 +845,27 @@
             </Border>
         </Border>
 
-        <!-- Quick Move Secret Dialog -->
+        <!-- Quick Move / Copy Secret Dialog (Single & Bulk) -->
         <Border x:Name="pnlMoveDialog"
                 Grid.RowSpan="4"
                 Background="#CC000000"
                 Visibility="Collapsed">
             <Border Background="#1a1a2e"
                     CornerRadius="8"
-                    Width="440"
+                    Width="470"
                     VerticalAlignment="Center"
                     HorizontalAlignment="Center"
-                    Padding="25">
+                    Padding="25"
+                    BorderBrush="#2E3646"
+                    BorderThickness="1">
                 <StackPanel>
-                                        <Grid Margin="0,0,0,12">
+                    <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="📁 Mover Secreto a otra Carpeta"
+                        <TextBlock x:Name="txtMoveDialogTitle"
+                                   Text="📁 Mover Secreto a otra Carpeta"
                                    FontSize="18" FontWeight="Bold"
                                    Foreground="#4ecdc4"
                                    VerticalAlignment="Center"/>
@@ -722,25 +877,42 @@
                                 ToolTip="Cerrar (Esc)"/>
                     </Grid>
 
-                    <TextBlock x:Name="txtMoveSecretName" Text="Secreto: ..." Foreground="#e8e8e8" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,15"/>
+                    <TextBlock x:Name="txtMoveSecretName" Text="Secreto: ..." Foreground="#e8e8e8" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,14" TextWrapping="Wrap"/>
 
-                    <TextBlock Text="Selecciona o escribe la nueva carpeta de destino:" Foreground="#aaa" FontSize="12" Margin="0,0,0,5"/>
+                    <TextBlock Text="{DynamicResource Move_Prompt}" Foreground="#aaa" FontSize="12" Margin="0,0,0,5"/>
                     <ComboBox x:Name="cmbMoveTargetFolder"
                               IsEditable="True"
                               Style="{StaticResource ModernComboBox}"
-                              Margin="0,0,0,15"/>
+                              Margin="0,0,0,12"/>
+
+                    <!-- Optional Rename Key when copying a single secret -->
+                    <StackPanel x:Name="pnlCopyNewKey" Visibility="Collapsed" Margin="0,0,0,12">
+                        <TextBlock Text="{DynamicResource Transfer_NewKeyLabel}" Foreground="#aaa" FontSize="12" Margin="0,0,0,5"/>
+                        <TextBox x:Name="txtCopyTargetKey"
+                                 Style="{StaticResource ModernTextBox}"
+                                 Tag="{DynamicResource Transfer_NewKey_Placeholder}"/>
+                    </StackPanel>
+
+                    <CheckBox x:Name="chkOverwriteTargetOnTransfer"
+                              Content="{DynamicResource Transfer_OverwriteOption}"
+                              Foreground="#cbd5e1"
+                              FontSize="11"
+                              Margin="0,0,0,14"
+                              IsChecked="False"/>
 
                     <Border Background="#0f3460" CornerRadius="4" Padding="10" Margin="0,0,0,15">
-                        <TextBlock Text="ℹ️ Nota: Si este secreto tiene API Keys vinculadas, los permisos se actualizarán automáticamente a la nueva ruta." 
+                        <TextBlock x:Name="txtMoveInfoNote"
+                                   Text="{DynamicResource Transfer_Note_Move}"
                                    Foreground="#8e9bb0" FontSize="11" TextWrapping="Wrap"/>
                     </Border>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="Cancelar"
+                        <Button Content="{DynamicResource Btn_Cancel}"
                                 Style="{StaticResource IconButton}"
                                 Padding="12,8"
                                 Click="CancelMoveDialog_Click"/>
-                        <Button Content="Mover Secreto"
+                        <Button x:Name="btnConfirmTransfer"
+                                Content="{DynamicResource Btn_ConfirmMove}"
                                 Style="{StaticResource PrimaryButton}"
                                 Margin="10,0,0,0"
                                 Click="ConfirmMoveSecret_Click"/>
@@ -766,7 +938,7 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="Nueva Carpeta / Proyecto"
+                        <TextBlock Text="{DynamicResource Folder_Dialog_Title}"
                                    FontSize="18" FontWeight="Bold"
                                    Foreground="#e94560"
                                    VerticalAlignment="Center"/>
@@ -775,20 +947,20 @@
                                 Foreground="#94a3b8" FontSize="15" Padding="8,4"
                                 VerticalAlignment="Center"
                                 Click="CancelFolderDialog_Click"
-                                ToolTip="Cerrar (Esc)"/>
+                                ToolTip="{DynamicResource Tooltip_CloseEsc}"/>
                     </Grid>
 
-                    <TextBlock Text="Nombre de la Carpeta o Proyecto:" Foreground="#aaa" FontSize="12" Margin="0,0,0,5"/>
-                    <TextBox x:Name="txtNewFolderName" Style="{StaticResource ModernTextBox}" Tag="Ej: Portal_Clientes, SAP_Integration..."/>
+                    <TextBlock Text="{DynamicResource Folder_Dialog_Label}" Foreground="#aaa" FontSize="12" Margin="0,0,0,5"/>
+                    <TextBox x:Name="txtNewFolderName" Style="{StaticResource ModernTextBox}" Tag="{DynamicResource Folder_Dialog_Placeholder}"/>
 
-                    <TextBlock Text="Podrás añadir secretos a esta carpeta en cualquier momento." Foreground="#666" FontSize="11" Margin="0,6,0,0"/>
+                    <TextBlock Text="{DynamicResource Folder_Dialog_Hint}" Foreground="#666" FontSize="11" Margin="0,6,0,0"/>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-                        <Button Content="Cancelar"
+                        <Button Content="{DynamicResource Btn_Cancel}"
                                 Style="{StaticResource IconButton}"
                                 Padding="12,8"
                                 Click="CancelFolderDialog_Click"/>
-                        <Button Content="Crear Carpeta"
+                        <Button Content="{DynamicResource Btn_CreateFolder}"
                                 Style="{StaticResource PrimaryButton}"
                                 Margin="10,0,0,0"
                                 Click="ConfirmAddFolder_Click"/>
@@ -825,10 +997,10 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="Gestión de API Keys (SDK)"
+                            <TextBlock Text="{DynamicResource ApiKeys_Title}"
                                        FontSize="20" FontWeight="Bold"
                                        Foreground="#e94560"/>
-                            <TextBlock Text="Genera API Keys con alcance a Proyectos/Carpetas completas o secretos individuales para el SDK."
+                            <TextBlock Text="{DynamicResource ApiKeys_Subtitle}"
                                        Foreground="#8e9bb0" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                         <Button Grid.Column="1" Content="✕"
@@ -836,7 +1008,7 @@
                                 Foreground="#94a3b8" FontSize="16" Padding="8,4"
                                 VerticalAlignment="Top"
                                 Click="CloseApiKeysButton_Click"
-                                ToolTip="Cerrar (Esc)"/>
+                                ToolTip="{DynamicResource Tooltip_CloseEsc}"/>
                     </Grid>
 
                     <!-- Scrollable Body -->
@@ -854,22 +1026,22 @@
 
                                         <!-- Left: Name of the API Key -->
                                         <StackPanel Grid.Column="0" Margin="0,0,15,0">
-                                            <TextBlock Text="Nombre descriptivo de la API Key:" Foreground="#a0aec0" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                            <TextBlock Text="{DynamicResource ApiKeys_Name_Label}" Foreground="#a0aec0" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
                                             <TextBox x:Name="txtNewKeyName"
                                                      Style="{StaticResource ModernTextBox}"
-                                                     Tag="Ej: PortalWeb-Produccion, BridgeSAP-Service..."/>
+                                                     Tag="{DynamicResource ApiKeys_Name_Placeholder}"/>
                                         </StackPanel>
 
                                         <!-- Right: Access Level Selection -->
                                         <StackPanel Grid.Column="1" VerticalAlignment="Bottom" Margin="0,0,0,6">
-                                            <TextBlock Text="Nivel de Acceso:" Foreground="#a0aec0" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                            <TextBlock Text="{DynamicResource ApiKeys_Access_Label}" Foreground="#a0aec0" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,6"/>
                                             <StackPanel Orientation="Horizontal">
-                                                <RadioButton x:Name="rbFullAccess" Content="Acceso Total"
+                                                <RadioButton x:Name="rbFullAccess" Content="{DynamicResource ApiKeys_Access_Full}"
                                                              Foreground="#2ed573" IsChecked="True"
                                                              VerticalAlignment="Center" Margin="0,0,12,0"
                                                              GroupName="AccessLevel"
                                                              Checked="AccessLevel_Changed"/>
-                                                <RadioButton x:Name="rbRestrictedAccess" Content="Restringido"
+                                                <RadioButton x:Name="rbRestrictedAccess" Content="{DynamicResource ApiKeys_Access_Restricted}"
                                                              Foreground="#ffa502" VerticalAlignment="Center"
                                                              GroupName="AccessLevel"
                                                              Checked="AccessLevel_Changed"/>
@@ -896,35 +1068,32 @@
                                                 </Grid.ColumnDefinitions>
 
                                                 <StackPanel Orientation="Vertical" VerticalAlignment="Center">
-                                                    <TextBlock Text="Árbol de Proyectos y Secretos a exponer:" FontWeight="Bold" Foreground="#4ecdc4" FontSize="12"/>
-                                                    <TextBlock Text="Marca carpetas completas o secretos específicos." Foreground="#a0aec0" FontSize="10" Margin="0,2,0,0"/>
+                                                    <TextBlock Text="{DynamicResource ApiKeys_Tree_Title}" FontWeight="Bold" Foreground="#4ecdc4" FontSize="12"/>
+                                                    <TextBlock Text="{DynamicResource ApiKeys_Tree_Subtitle}" Foreground="#a0aec0" FontSize="10" Margin="0,2,0,0"/>
                                                 </StackPanel>
 
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Button Content="✓ Todos"
+                                                    <Button Content="{DynamicResource ApiKeys_Btn_SelectAll}"
                                                             Style="{StaticResource ToolbarButton}"
                                                             Padding="7,3" Margin="0,0,4,0" FontSize="11"
-                                                            Click="SelectAllTreeSecrets_Click"
-                                                            ToolTip="Marca todos los proyectos y secretos"/>
-                                                    <Button Content="✕ Ninguno"
+                                                            Click="SelectAllTreeSecrets_Click"/>
+                                                    <Button Content="{DynamicResource ApiKeys_Btn_SelectNone}"
                                                             Style="{StaticResource ToolbarButton}"
                                                             Padding="7,3" Margin="0,0,4,0" FontSize="11"
-                                                            Click="SelectNoTreeSecrets_Click"
-                                                            ToolTip="Desmarca todas las selecciones"/>
-                                                    <Button x:Name="btnToggleExpandTree" Content="↔ Expandir/Contraer"
+                                                            Click="SelectNoTreeSecrets_Click"/>
+                                                    <Button x:Name="btnToggleExpandTree" Content="{DynamicResource ApiKeys_Btn_ToggleExpand}"
                                                             Style="{StaticResource ToolbarButton}"
                                                             Padding="7,3" FontSize="11"
-                                                            Click="ToggleExpandTree_Click"
-                                                            ToolTip="Alternar expandir y contraer todas las carpetas"/>
+                                                            Click="ToggleExpandTree_Click"/>
                                                 </StackPanel>
                                             </Grid>
 
                                             <!-- Search / Filter Box -->
                                             <StackPanel Grid.Row="1" Margin="0,0,0,8">
-                                                <TextBlock Text="🔍 Filtrar proyectos o secretos:" Foreground="#a0aec0" FontSize="11" Margin="0,0,0,3"/>
+                                                <TextBlock Text="{DynamicResource ApiKeys_Filter_Label}" Foreground="#a0aec0" FontSize="11" Margin="0,0,0,3"/>
                                                 <TextBox x:Name="txtSecretFilter"
                                                          Style="{StaticResource SmallTextBox}"
-                                                         Tag="Escribe para filtrar (ej: SAP, ConnectionStrings, JWT)..."
+                                                         Tag="{DynamicResource ApiKeys_Filter_Placeholder}"
                                                          TextChanged="SecretTreeFilter_TextChanged"/>
                                             </StackPanel>
 
@@ -1042,14 +1211,28 @@
                                             <!-- ListKeys Permission Toggle -->
                                             <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,8,0,0">
                                                 <CheckBox x:Name="chkCanList"
-                                                          Content="Permitir listar secretos disponibles en el SDK (ListKeys)"
+                                                          Content="{DynamicResource ApiKeys_CanList}"
                                                           Foreground="#cbd5e1" FontSize="11" IsChecked="True"/>
                                             </StackPanel>
                                         </Grid>
                                     </Border>
 
+                                    <!-- Optional Windows / IIS Identity Binding -->
+                                    <StackPanel Margin="0,10,0,0">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                            <TextBlock Text="{DynamicResource ApiKeys_AllowedWindowsUsers_Label}"
+                                                       Foreground="#a0aec0" FontSize="11" VerticalAlignment="Center"/>
+                                            <Border Style="{StaticResource HelpBadge}" ToolTip="{DynamicResource Help_AllowedWindowsUsers}">
+                                                <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="#e2e8f0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBox x:Name="txtAllowedWindowsUsers"
+                                                 Style="{StaticResource SmallTextBox}"
+                                                 Tag="{DynamicResource ApiKeys_AllowedWindowsUsers_Placeholder}"/>
+                                    </StackPanel>
+
                                     <!-- Generate Button -->
-                                    <Button Content="🔑 Generar API Key"
+                                    <Button Content="{DynamicResource Btn_GenerateApiKey}"
                                             Style="{StaticResource PrimaryButton}"
                                             Margin="0,10,0,0"
                                             HorizontalAlignment="Right"
@@ -1059,7 +1242,7 @@
 
                             <!-- Existing Keys List -->
                             <StackPanel Margin="0,0,0,10">
-                                <TextBlock Text="API Keys Existentes:" Foreground="#94a3b8" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                <TextBlock Text="{DynamicResource ApiKeys_Existing_Title}" Foreground="#94a3b8" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"/>
                                 <ScrollViewer MaxHeight="130" VerticalScrollBarVisibility="Auto">
                                     <ItemsControl x:Name="lstApiKeys">
                                         <ItemsControl.ItemTemplate>
@@ -1080,28 +1263,26 @@
                                                                            Foreground="#ffa502" FontSize="10" FontWeight="SemiBold"
                                                                            Margin="8,2,0,0" VerticalAlignment="Center"/>
                                                             </StackPanel>
-                                                            <TextBlock Foreground="#94a3b8" FontSize="11" Margin="0,2,0,0">
-                                                                <Run Text="Último uso: "/>
-                                                                <Run Text="{Binding LastUsedAt, StringFormat='{}{0:MM/dd HH:mm}', TargetNullValue='Nunca'}"/>
-                                                            </TextBlock>
+                                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                                <TextBlock Text="{DynamicResource ApiKeys_LastUsed}" Foreground="#94a3b8" FontSize="11"/>
+                                                                <TextBlock Text="{Binding LastUsedAt, StringFormat='{}{0:MM/dd HH:mm}', TargetNullValue='-'}" Foreground="#94a3b8" FontSize="11"/>
+                                                            </StackPanel>
                                                         </StackPanel>
 
                                                         <Button Grid.Column="1"
-                                                                Content="Ver"
+                                                                Content="{DynamicResource ApiKeys_Btn_View}"
                                                                 Style="{StaticResource ToolbarButton}"
                                                                 Padding="9,4" FontSize="11"
                                                                 Tag="{Binding Id}"
-                                                                Click="ViewApiKeyPermissions_Click"
-                                                                ToolTip="Ver permisos"/>
+                                                                Click="ViewApiKeyPermissions_Click"/>
 
                                                         <Button Grid.Column="2"
-                                                                Content="Revocar"
+                                                                Content="{DynamicResource ApiKeys_Btn_Revoke}"
                                                                 Style="{StaticResource IconButton}"
                                                                 Foreground="#ff6b6b"
                                                                 Padding="8,4" FontSize="11" Margin="4,0,0,0"
                                                                 Tag="{Binding Id}"
-                                                                Click="DeleteApiKeyButton_Click"
-                                                                ToolTip="Revocar esta API Key"/>
+                                                                Click="DeleteApiKeyButton_Click"/>
                                                     </Grid>
                                                 </Border>
                                             </DataTemplate>
@@ -1115,14 +1296,14 @@
                                     Background="#0f3460" CornerRadius="6" Padding="12"
                                     Visibility="Collapsed" Margin="0,0,0,10">
                                 <StackPanel>
-                                    <TextBlock Text="⚠️ ¡Copia esta API Key ahora! No se volverá a mostrar."
+                                    <TextBlock Text="{DynamicResource ApiKeys_Copy_Warning}"
                                                Foreground="#ffaa00" FontWeight="Bold" FontSize="12"/>
                                     <TextBox x:Name="txtGeneratedKey"
                                              Style="{StaticResource ModernTextBox}"
                                              IsReadOnly="True"
                                              Margin="0,8,0,0"
                                              FontFamily="Consolas"/>
-                                    <Button Content="Copiar al Portapapeles"
+                                    <Button Content="{DynamicResource Btn_CopyToClipboard}"
                                             Style="{StaticResource PrimaryButton}"
                                             Margin="0,8,0,0"
                                             Click="CopyApiKeyButton_Click"/>
@@ -1131,7 +1312,7 @@
 
                             <!-- Footer -->
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
-                                <Button Content="Cerrar"
+                                <Button Content="{DynamicResource Btn_Close}"
                                         Style="{StaticResource ToolbarButton}"
                                         Padding="16,8"
                                         Click="CloseApiKeysButton_Click"/>
@@ -1149,7 +1330,7 @@
                 Visibility="Collapsed">
             <Border Background="#1a1a2e"
                     CornerRadius="8"
-                    Width="800"
+                    Width="920"
                     MaxHeight="600"
                     VerticalAlignment="Center"
                     HorizontalAlignment="Center"
@@ -1169,10 +1350,10 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="📋 Registro de Auditoría"
+                            <TextBlock Text="{DynamicResource Audit_Title}"
                                        FontSize="20" FontWeight="Bold"
                                        Foreground="#e94560"/>
-                            <TextBlock Text="Historial de solicitudes de acceso a secretos y sus resultados."
+                            <TextBlock Text="{DynamicResource Audit_Subtitle}"
                                        Foreground="#8e9bb0" FontSize="12" Margin="0,4,0,0"/>
                         </StackPanel>
                         <Button Grid.Column="1" Content="✕"
@@ -1180,7 +1361,7 @@
                                 Foreground="#94a3b8" FontSize="15" Padding="8,4"
                                 VerticalAlignment="Top"
                                 Click="CloseAuditLogButton_Click"
-                                ToolTip="Cerrar (Esc)"/>
+                                ToolTip="{DynamicResource Tooltip_CloseEsc}"/>
                     </Grid>
 
                     <!-- Statistics -->
@@ -1196,25 +1377,25 @@
                             <StackPanel Grid.Column="0" HorizontalAlignment="Center">
                                 <TextBlock x:Name="txtTotalRequests" Text="0" FontSize="24" FontWeight="Bold"
                                            Foreground="#4ecdc4" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Total Solicitudes" Foreground="#888" FontSize="11"/>
+                                <TextBlock Text="{DynamicResource Audit_Stat_Total}" Foreground="#888" FontSize="11"/>
                             </StackPanel>
 
                             <StackPanel Grid.Column="1" HorizontalAlignment="Center">
                                 <TextBlock x:Name="txtSuccessRequests" Text="0" FontSize="24" FontWeight="Bold"
                                            Foreground="#2ed573" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Exitosas" Foreground="#888" FontSize="11"/>
+                                <TextBlock Text="{DynamicResource Audit_Stat_Success}" Foreground="#888" FontSize="11"/>
                             </StackPanel>
 
                             <StackPanel Grid.Column="2" HorizontalAlignment="Center">
                                 <TextBlock x:Name="txtFailedRequests" Text="0" FontSize="24" FontWeight="Bold"
                                            Foreground="#ff6b6b" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Fallidas" Foreground="#888" FontSize="11"/>
+                                <TextBlock Text="{DynamicResource Audit_Stat_Failed}" Foreground="#888" FontSize="11"/>
                             </StackPanel>
 
                             <StackPanel Grid.Column="3" HorizontalAlignment="Center">
                                 <TextBlock x:Name="txtUniqueClients" Text="0" FontSize="24" FontWeight="Bold"
                                            Foreground="#ffa502" HorizontalAlignment="Center"/>
-                                <TextBlock Text="API Keys Únicas" Foreground="#888" FontSize="11"/>
+                                <TextBlock Text="{DynamicResource Audit_Stat_Clients}" Foreground="#888" FontSize="11"/>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -1228,11 +1409,12 @@
                                         <Border BorderBrush="#2a2a4e" BorderThickness="0,0,0,1" Padding="12,8">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="140"/>
+                                                    <ColumnDefinition Width="125"/>
                                                     <ColumnDefinition Width="120"/>
-                                                    <ColumnDefinition Width="60"/>
+                                                    <ColumnDefinition Width="170"/>
+                                                    <ColumnDefinition Width="78"/>
                                                     <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="60"/>
+                                                    <ColumnDefinition Width="50"/>
                                                 </Grid.ColumnDefinitions>
 
                                                 <TextBlock Grid.Column="0"
@@ -1244,20 +1426,30 @@
                                                            Text="{Binding ApiKeyName}"
                                                            Foreground="#4ecdc4" FontSize="11"
                                                            VerticalAlignment="Center"
-                                                           TextTrimming="CharacterEllipsis"/>
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding ApiKeyName}"/>
 
                                                 <TextBlock Grid.Column="2"
+                                                           Text="{Binding ClientIdentity, TargetNullValue='-'}"
+                                                           Foreground="#a8bbd9" FontSize="11" FontFamily="Consolas"
+                                                           VerticalAlignment="Center"
+                                                           Margin="6,0"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding ClientIdentity}"/>
+
+                                                <TextBlock Grid.Column="3"
                                                            Text="{Binding Action}"
                                                            Foreground="#ffa502" FontSize="11" FontWeight="Bold"
                                                            VerticalAlignment="Center"/>
 
-                                                <TextBlock Grid.Column="3"
+                                                <TextBlock Grid.Column="4"
                                                            Text="{Binding SecretKey, TargetNullValue='-'}"
                                                            Foreground="#e8e8e8" FontSize="11"
                                                            VerticalAlignment="Center"
-                                                           TextTrimming="CharacterEllipsis"/>
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding SecretKey}"/>
 
-                                                <TextBlock Grid.Column="4"
+                                                <TextBlock Grid.Column="5"
                                                            Text="{Binding Success, Converter={StaticResource BoolToStatusConverter}}"
                                                            FontSize="13" FontWeight="Bold"
                                                            VerticalAlignment="Center"
@@ -1279,19 +1471,18 @@
 
                         <!-- Export CSV Button on the Left -->
                         <Button Grid.Column="0"
-                                Content="📥 Exportar CSV"
+                                Content="{DynamicResource Btn_ExportCsv}"
                                 Style="{StaticResource ToolbarButton}"
                                 Padding="12,8"
-                                Click="ExportAuditLogsButton_Click"
-                                ToolTip="Descargar todos los registros de auditoría en formato CSV"/>
+                                Click="ExportAuditLogsButton_Click"/>
 
                         <!-- Action Buttons on the Right -->
                         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button Content="🔄 Actualizar"
+                            <Button Content="{DynamicResource Btn_Refresh}"
                                     Style="{StaticResource ToolbarButton}"
                                     Padding="14,8"
                                     Click="RefreshAuditLogButton_Click"/>
-                            <Button Content="Cerrar"
+                            <Button Content="{DynamicResource Btn_Close}"
                                     Style="{StaticResource ToolbarButton}"
                                     Padding="14,8"
                                     Margin="8,0,0,0"
@@ -1330,10 +1521,10 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="Copia de Seguridad y Restauración"
+                            <TextBlock Text="{DynamicResource Backup_Title}"
                                        FontSize="20" FontWeight="Bold"
                                        Foreground="#e94560" Margin="0,0,0,4"/>
-                            <TextBlock Text="Exporta, restaura o administra respaldos automáticos de tus secretos."
+                            <TextBlock Text="{DynamicResource Backup_Subtitle}"
                                        Foreground="#8e9bb0" FontSize="12" TextWrapping="Wrap"/>
                         </StackPanel>
                         <Button Grid.Column="1" Content="✕"
@@ -1341,7 +1532,7 @@
                                 Foreground="#94a3b8" FontSize="15" Padding="8,4"
                                 VerticalAlignment="Top"
                                 Click="CloseBackupButton_Click"
-                                ToolTip="Cerrar (Esc)"/>
+                                ToolTip="{DynamicResource Tooltip_CloseEsc}"/>
                     </Grid>
 
                     <!-- Scrollable Body -->
@@ -1356,45 +1547,43 @@
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="🛡️ Auto-Backups Locales (Rotativos)" FontWeight="Bold" Foreground="#4ecdc4" FontSize="13"/>
-                                            <TextBlock x:Name="txtAutoBackupStatus" Text="Respaldos automáticos activos cada 15 min." Foreground="#94a3b8" FontSize="11" Margin="0,3,0,0"/>
+                                            <TextBlock Text="{DynamicResource Backup_Auto_Title}" FontWeight="Bold" Foreground="#4ecdc4" FontSize="13"/>
+                                            <TextBlock x:Name="txtAutoBackupStatus" Text="" Foreground="#94a3b8" FontSize="11" Margin="0,3,0,0"/>
                                         </StackPanel>
                                         <Button Grid.Column="1"
-                                                Content="📂 Abrir Carpeta"
+                                                Content="{DynamicResource Btn_OpenFolder}"
                                                 Style="{StaticResource ToolbarButton}"
                                                 Padding="10,5" FontSize="11"
-                                                Click="OpenBackupsFolder_Click"
-                                                ToolTip="Abrir carpeta de respaldos automáticos en el Explorador"/>
+                                                Click="OpenBackupsFolder_Click"/>
                                     </Grid>
-                                    <Button Content="⚡ Crear Respaldo Inmediato"
+                                    <Button Content="{DynamicResource Btn_InstantBackup}"
                                             Style="{StaticResource ToolbarButton}"
                                             HorizontalAlignment="Left"
                                             Padding="10,5" FontSize="11"
-                                            Click="CreateInstantAutoBackup_Click"
-                                            ToolTip="Generar una instantánea de respaldo del baúl ahora mismo"/>
+                                            Click="CreateInstantAutoBackup_Click"/>
                                 </StackPanel>
                             </Border>
 
                             <!-- Export Section -->
                             <Border Background="#16213e" CornerRadius="6" Padding="14" Margin="0,0,0,12" BorderBrush="#223354" BorderThickness="1">
                                 <StackPanel>
-                                    <TextBlock Text="Exportar Baúl a Archivo Cifrado" FontWeight="Bold" Foreground="#2ed573" FontSize="13" Margin="0,0,0,6"/>
-                                    <TextBlock Text="Genera un archivo cifrado con Argon2id + AES-GCM portable a otros servidores."
+                                    <TextBlock Text="{DynamicResource Backup_Export_Title}" FontWeight="Bold" Foreground="#2ed573" FontSize="13" Margin="0,0,0,6"/>
+                                    <TextBlock Text="{DynamicResource Backup_Export_Subtitle}"
                                                Foreground="#8e9bb0" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
 
-                                    <TextBlock Text="Contraseña de Respaldo:" Foreground="#cbd5e1" FontSize="11" Margin="0,0,0,4"/>
+                                    <TextBlock Text="{DynamicResource Backup_Password_Label}" Foreground="#cbd5e1" FontSize="11" Margin="0,0,0,4"/>
                                     <PasswordBox x:Name="txtExportPassword"
                                                  Background="#0f3460" Foreground="#e8e8e8"
                                                  BorderBrush="#0f3460" BorderThickness="1.5"
                                                  Padding="8,6" FontSize="13"/>
 
-                                    <TextBlock Text="Confirmar Contraseña:" Foreground="#cbd5e1" FontSize="11" Margin="0,8,0,4"/>
+                                    <TextBlock Text="{DynamicResource Backup_ConfirmPassword_Label}" Foreground="#cbd5e1" FontSize="11" Margin="0,8,0,4"/>
                                     <PasswordBox x:Name="txtExportPasswordConfirm"
                                                  Background="#0f3460" Foreground="#e8e8e8"
                                                  BorderBrush="#0f3460" BorderThickness="1.5"
                                                  Padding="8,6" FontSize="13"/>
 
-                                    <Button Content="📦 Exportar a Archivo..."
+                                    <Button Content="{DynamicResource Btn_ExportToFile}"
                                             Style="{StaticResource PrimaryButton}"
                                             Background="#2ed573"
                                             Margin="0,12,0,0"
@@ -1406,25 +1595,25 @@
                             <!-- Import Section -->
                             <Border Background="#16213e" CornerRadius="6" Padding="14" Margin="0,0,0,12" BorderBrush="#223354" BorderThickness="1">
                                 <StackPanel>
-                                    <TextBlock Text="Importar Secretos desde Archivo de Respaldo" FontWeight="Bold" Foreground="#ffa502" FontSize="13" Margin="0,0,0,6"/>
-                                    <TextBlock Text="Descifra y recupera secretos hacia el baúl actual."
+                                    <TextBlock Text="{DynamicResource Backup_Import_Title}" FontWeight="Bold" Foreground="#ffa502" FontSize="13" Margin="0,0,0,6"/>
+                                    <TextBlock Text="{DynamicResource Backup_Import_Subtitle}"
                                                Foreground="#8e9bb0" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10"/>
 
-                                    <TextBlock Text="Contraseña del Respaldo:" Foreground="#cbd5e1" FontSize="11" Margin="0,0,0,4"/>
+                                    <TextBlock Text="{DynamicResource Backup_ImportPassword_Label}" Foreground="#cbd5e1" FontSize="11" Margin="0,0,0,4"/>
                                     <PasswordBox x:Name="txtImportPassword"
                                                  Background="#0f3460" Foreground="#e8e8e8"
                                                  BorderBrush="#0f3460" BorderThickness="1.5"
                                                  Padding="8,6" FontSize="13"/>
 
                                     <CheckBox x:Name="chkOverwriteExisting"
-                                              Content="Sobrescribir secretos existentes con la misma clave"
+                                              Content="{DynamicResource Backup_Overwrite_Option}"
                                               Foreground="#cbd5e1" FontSize="11" Margin="0,8,0,0"/>
 
                                     <CheckBox x:Name="chkImportApiKeys"
-                                              Content="Importar API Keys (se registrarán inactivas por seguridad)"
+                                              Content="{DynamicResource Backup_ImportApiKeys_Option}"
                                               Foreground="#cbd5e1" FontSize="11" Margin="0,5,0,0" IsChecked="True"/>
 
-                                    <Button Content="📥 Importar desde Archivo..."
+                                    <Button Content="{DynamicResource Btn_ImportFromFile}"
                                             Style="{StaticResource PrimaryButton}"
                                             Background="#ffa502"
                                             Margin="0,12,0,0"
@@ -1435,7 +1624,7 @@
 
                             <!-- Footer -->
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
-                                <Button Content="Cerrar"
+                                <Button Content="{DynamicResource Btn_Close}"
                                         Style="{StaticResource ToolbarButton}"
                                         Padding="16,8"
                                         Click="CloseBackupButton_Click"/>
@@ -1446,15 +1635,16 @@
             </Border>
         </Border>
 
-                <!-- Settings Dialog (Ajustes) -->
+        <!-- Settings Dialog (Tabbed, Clean & Non-Invasive Help) -->
         <Border x:Name="pnlSettings"
                 Grid.RowSpan="4"
                 Background="#CC000000"
                 Visibility="Collapsed">
             <Border Background="#1a1a2e"
                     CornerRadius="8"
-                    Width="620"
-                    MaxHeight="680"
+                    Width="680"
+                    MinHeight="500"
+                    MaxHeight="640"
                     VerticalAlignment="Center"
                     HorizontalAlignment="Center"
                     Padding="22"
@@ -1468,16 +1658,16 @@
                     </Grid.RowDefinitions>
 
                     <!-- Header -->
-                    <Grid Grid.Row="0" Margin="0,0,0,14">
+                    <Grid Grid.Row="0" Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="⚙️ Ajustes y Preferencias"
+                            <TextBlock Text="{DynamicResource Settings_Title}"
                                        FontSize="20" FontWeight="Bold"
                                        Foreground="#4ecdc4"/>
-                            <TextBlock Text="Configura los respaldos automáticos, ubicaciones de almacenamiento y comportamiento general."
+                            <TextBlock Text="{DynamicResource Settings_Subtitle}"
                                        Foreground="#8e9bb0" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                         <Button Grid.Column="1" Content="✕"
@@ -1485,131 +1675,367 @@
                                 Foreground="#94a3b8" FontSize="15" Padding="8,4"
                                 VerticalAlignment="Top"
                                 Click="CloseSettingsButton_Click"
-                                ToolTip="Cerrar (Esc)"/>
+                                ToolTip="{DynamicResource Tooltip_CloseEsc}"/>
                     </Grid>
 
-                                        <!-- Scrollable Settings Body -->
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                        <StackPanel Margin="0,0,6,0">
-                            <!-- Section: Language / Idioma -->
-                            <Border Background="#16213e" CornerRadius="6" Padding="14" Margin="0,0,0,12" BorderBrush="#223354" BorderThickness="1">
+                    <!-- Tabbed Settings Body (Zero clutter, no long vertical scroll) -->
+                    <TabControl x:Name="tabSettings" Grid.Row="1" Style="{StaticResource SettingsTabControl}">
+
+                        <!-- TAB 1: GENERAL -->
+                        <TabItem Header="{DynamicResource Settings_Tab_General}" Style="{StaticResource SettingsTabItem}">
+                            <StackPanel>
+                                <!-- Language -->
+                                <Border Background="#16213e" CornerRadius="6" Padding="14" Margin="0,0,0,12" BorderBrush="#223354" BorderThickness="1">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Settings_Language_Section}" FontWeight="Bold" Foreground="#4ecdc4" FontSize="13" Margin="0,0,0,8"/>
+                                        <TextBlock Text="{DynamicResource Settings_Language_Label}" Foreground="#cbd5e1" FontSize="11" Margin="0,0,0,4"/>
+                                        <ComboBox x:Name="cmbLanguage" Style="{StaticResource ModernComboBox}">
+                                            <ComboBoxItem Content="🇪🇸 Español" Tag="es" IsSelected="True"/>
+                                            <ComboBoxItem Content="🇺🇸 English" Tag="en"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Behavior & Audit -->
+                                <Border Background="#16213e" CornerRadius="6" Padding="14" BorderBrush="#223354" BorderThickness="1">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Settings_Behavior_Section}" FontWeight="Bold" Foreground="#e94560" FontSize="13" Margin="0,0,0,10"/>
+
+                                        <CheckBox x:Name="chkMinimizeToTray"
+                                                  Content="{DynamicResource Settings_MinimizeTray}"
+                                                  Foreground="#cbd5e1" FontSize="11.5" Margin="0,0,0,10" IsChecked="True"/>
+
+                                        <CheckBox x:Name="chkAuditLogging"
+                                                  Content="{DynamicResource Settings_AuditLog}"
+                                                  Foreground="#cbd5e1" FontSize="11.5" Margin="0,0,0,12" IsChecked="True"/>
+
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                            <TextBlock Text="{DynamicResource Settings_AuditRetention_Label}" Foreground="#cbd5e1" FontSize="11" VerticalAlignment="Center"/>
+                                            <Border Style="{StaticResource HelpBadge}" ToolTip="{DynamicResource Help_AuditRetention}">
+                                                <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="#e2e8f0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </StackPanel>
+                                        <ComboBox x:Name="cmbAuditRetentionDays" Style="{StaticResource ModernComboBox}">
+                                            <ComboBoxItem Content="{DynamicResource Settings_Ret_30d}" Tag="30"/>
+                                            <ComboBoxItem Content="{DynamicResource Settings_Ret_60d}" Tag="60"/>
+                                            <ComboBoxItem Content="{DynamicResource Settings_Ret_90d}" Tag="90" IsSelected="True"/>
+                                            <ComboBoxItem Content="{DynamicResource Settings_Ret_180d}" Tag="180"/>
+                                            <ComboBoxItem Content="{DynamicResource Settings_Ret_365d}" Tag="365"/>
+                                            <ComboBoxItem Content="{DynamicResource Settings_Ret_Unlimited}" Tag="0"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </TabItem>
+
+                        <!-- TAB 2: SECURITY & IPC -->
+                        <TabItem Header="{DynamicResource Settings_Tab_Security}" Style="{StaticResource SettingsTabItem}">
+                            <Border Background="#16213e" CornerRadius="6" Padding="14" BorderBrush="#223354" BorderThickness="1" VerticalAlignment="Top">
                                 <StackPanel>
-                                    <TextBlock Text="{DynamicResource Settings_Language_Section}" FontWeight="Bold" Foreground="#4ecdc4" FontSize="13" Margin="0,0,0,8"/>
-                                    <TextBlock Text="{DynamicResource Settings_Language_Label}" Foreground="#cbd5e1" FontSize="11" Margin="0,0,0,4"/>
-                                    <ComboBox x:Name="cmbLanguage" Style="{StaticResource ModernComboBox}">
-                                        <ComboBoxItem Content="🇪🇸 Español (Predeterminado)" Tag="es" IsSelected="True"/>
-                                        <ComboBoxItem Content="🇺🇸 English" Tag="en"/>
+                                    <TextBlock Text="{DynamicResource Settings_Security_Section}" FontWeight="Bold" Foreground="#2ed573" FontSize="13" Margin="0,0,0,10"/>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                        <CheckBox x:Name="chkAllowIisUsersOnPipe"
+                                                  Content="{DynamicResource Settings_AllowIisPipe}"
+                                                  Foreground="#f8fafc" FontSize="11.5" FontWeight="SemiBold"
+                                                  IsChecked="True" VerticalAlignment="Center"/>
+                                        <Border Style="{StaticResource HelpBadge}" ToolTip="{DynamicResource Help_AllowIisPipe}">
+                                            <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="#e2e8f0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                        <TextBlock Text="{DynamicResource Settings_AdditionalAccounts_Label}"
+                                                   Foreground="#cbd5e1" FontSize="11" VerticalAlignment="Center"/>
+                                        <Border Style="{StaticResource HelpBadge}" ToolTip="{DynamicResource Help_AdditionalAccounts}">
+                                            <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="#e2e8f0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBox x:Name="txtAdditionalPipeAccounts"
+                                             Style="{StaticResource ModernTextBox}"
+                                             Margin="0,0,0,12"
+                                             Tag="{DynamicResource Settings_AdditionalAccounts_Placeholder}"/>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                        <CheckBox x:Name="chkSingleServerInstance"
+                                                  Content="{DynamicResource Settings_SingleServerInstance}"
+                                                  Foreground="#cbd5e1" FontSize="11"
+                                                  IsChecked="False" VerticalAlignment="Center"/>
+                                        <Border Style="{StaticResource HelpBadge}" ToolTip="{DynamicResource Help_SingleServerInstance}">
+                                            <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="#e2e8f0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                        <TextBlock Text="{DynamicResource Settings_ClipboardClear_Label}" Foreground="#cbd5e1" FontSize="11" VerticalAlignment="Center"/>
+                                        <Border Style="{StaticResource HelpBadge}" ToolTip="{DynamicResource Help_ClipboardClear}">
+                                            <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="#e2e8f0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <ComboBox x:Name="cmbClipboardClearSeconds" Style="{StaticResource ModernComboBox}">
+                                        <ComboBoxItem Content="{DynamicResource Settings_Clip_Off}" Tag="0"/>
+                                        <ComboBoxItem Content="{DynamicResource Settings_Clip_15s}" Tag="15"/>
+                                        <ComboBoxItem Content="{DynamicResource Settings_Clip_30s}" Tag="30" IsSelected="True"/>
+                                        <ComboBoxItem Content="{DynamicResource Settings_Clip_60s}" Tag="60"/>
+                                        <ComboBoxItem Content="{DynamicResource Settings_Clip_120s}" Tag="120"/>
                                     </ComboBox>
                                 </StackPanel>
                             </Border>
+                        </TabItem>
 
-                            <!-- Section: Auto-Backups -->
-                            <Border Background="#16213e" CornerRadius="6" Padding="14" Margin="0,0,0,12" BorderBrush="#223354" BorderThickness="1">
-                                <StackPanel>
-                                    <TextBlock Text="🛡️ Respaldos Automáticos (Auto-Backups)" FontWeight="Bold" Foreground="#4ecdc4" FontSize="13" Margin="0,0,0,8"/>
-                                    
-                                    <CheckBox x:Name="chkAutoBackupEnabled"
-                                              Content="Habilitar respaldos automáticos en segundo plano"
-                                              Foreground="#f8fafc" FontSize="12" FontWeight="SemiBold"
-                                              Margin="0,0,0,10" IsChecked="True"/>
+                        <!-- TAB 3: WINDOWS SERVICE (24/7) & DPAPI AUTO-UNSEAL -->
+                        <TabItem Header="{DynamicResource Settings_Tab_Service}" Style="{StaticResource SettingsTabItem}">
+                            <StackPanel>
+                                <!-- Service Status & Lifecycle Card -->
+                                <Border Background="#16213e" CornerRadius="6" Padding="12" Margin="0,0,0,10" BorderBrush="#223354" BorderThickness="1">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource Service_Section_Title}" FontWeight="Bold" Foreground="#4ecdc4" FontSize="13" VerticalAlignment="Center"/>
+                                                <Border Style="{StaticResource HelpBadge}" ToolTip="{DynamicResource Help_Service247}">
+                                                    <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="#e2e8f0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                            </StackPanel>
+                                            <Button Grid.Column="1"
+                                                    Content="{DynamicResource Service_Btn_Check}"
+                                                    Style="{StaticResource ToolbarButton}"
+                                                    Padding="9,4" FontSize="11"
+                                                    Click="RefreshServiceStatus_Click"/>
+                                        </Grid>
 
-                                    <Grid Margin="0,0,0,10">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
+                                        <Border Background="#0f3460" CornerRadius="5" Padding="10,6" Margin="0,0,0,8">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{DynamicResource Service_Status_Label}" Foreground="#94a3b8" FontSize="11" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                <TextBlock x:Name="txtServiceStatusBadge" Text="..." Foreground="#f8fafc" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Border>
 
-                                        <!-- Interval -->
-                                        <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                                            <TextBlock Text="Frecuencia de Respaldo:" Foreground="#cbd5e1" FontSize="11" Margin="0,0,0,4"/>
-                                            <ComboBox x:Name="cmbAutoBackupInterval" Style="{StaticResource ModernComboBox}">
-                                                <ComboBoxItem Content="Cada 1 hora" Tag="1"/>
-                                                <ComboBoxItem Content="Cada 3 horas" Tag="3"/>
-                                                <ComboBoxItem Content="Cada 6 horas (Recomendado)" Tag="6" IsSelected="True"/>
-                                                <ComboBoxItem Content="Cada 12 horas" Tag="12"/>
-                                                <ComboBoxItem Content="Cada 24 horas" Tag="24"/>
-                                            </ComboBox>
+                                        <!-- Direct Lifecycle Management Controls -->
+                                        <WrapPanel>
+                                            <Button x:Name="btnInstallService"
+                                                    Content="{DynamicResource Service_Btn_Install}"
+                                                    Style="{StaticResource PrimaryButton}"
+                                                    Background="#2ed573"
+                                                    Padding="10,6" FontSize="11" Margin="0,0,6,4"
+                                                    Click="InstallService_Click"/>
+                                            <Button x:Name="btnStartService"
+                                                    Content="{DynamicResource Service_Btn_Start}"
+                                                    Style="{StaticResource ToolbarButton}"
+                                                    Padding="10,6" FontSize="11" Margin="0,0,6,4"
+                                                    Click="StartService_Click"/>
+                                            <Button x:Name="btnStopService"
+                                                    Content="{DynamicResource Service_Btn_Stop}"
+                                                    Style="{StaticResource ToolbarButton}"
+                                                    Padding="10,6" FontSize="11" Margin="0,0,6,4"
+                                                    Click="StopService_Click"/>
+                                            <Button x:Name="btnRestartService"
+                                                    Content="{DynamicResource Service_Btn_Restart}"
+                                                    Style="{StaticResource ToolbarButton}"
+                                                    Padding="10,6" FontSize="11" Margin="0,0,6,4"
+                                                    Click="RestartService_Click"/>
+                                            <Button x:Name="btnUninstallService"
+                                                    Content="{DynamicResource Service_Btn_Uninstall}"
+                                                    Style="{StaticResource ToolbarButton}"
+                                                    Foreground="#ff6b6b"
+                                                    Padding="10,6" FontSize="11" Margin="0,0,6,4"
+                                                    Click="UninstallService_Click"/>
+                                            <Button Content="{DynamicResource Service_Btn_CopyInstallCmd}"
+                                                    Style="{StaticResource ToolbarButton}"
+                                                    Padding="10,6" FontSize="11" Margin="0,0,0,4"
+                                                    Click="CopyServiceInstallCmd_Click"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- DPAPI Auto-Unseal Card -->
+                                <Border Background="#16213e" CornerRadius="6" Padding="12" Margin="0,0,0,10" BorderBrush="#223354" BorderThickness="1">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                            <TextBlock Text="{DynamicResource Service_AutoUnseal_Title}" FontWeight="Bold" Foreground="#ffa502" FontSize="12.5" VerticalAlignment="Center"/>
+                                            <Border Style="{StaticResource HelpBadge}" ToolTip="{DynamicResource Help_AutoUnseal}">
+                                                <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="#e2e8f0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
                                         </StackPanel>
 
-                                        <!-- Max Snapshots -->
-                                        <StackPanel Grid.Column="1" Margin="10,0,0,0">
-                                            <TextBlock Text="Instantáneas a conservar:" Foreground="#cbd5e1" FontSize="11" Margin="0,0,0,4"/>
-                                            <ComboBox x:Name="cmbMaxSnapshots" Style="{StaticResource ModernComboBox}">
-                                                <ComboBoxItem Content="5 instantáneas" Tag="5"/>
-                                                <ComboBoxItem Content="10 instantáneas" Tag="10"/>
-                                                <ComboBoxItem Content="15 instantáneas (Por defecto)" Tag="15" IsSelected="True"/>
-                                                <ComboBoxItem Content="30 instantáneas" Tag="30"/>
-                                                <ComboBoxItem Content="50 instantáneas" Tag="50"/>
-                                            </ComboBox>
+                                        <TextBlock x:Name="txtAutoUnsealStatus" Text="..." Foreground="#cbd5e1" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
+
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button x:Name="btnEnableAutoUnseal"
+                                                    Content="{DynamicResource Service_Btn_EnableUnseal}"
+                                                    Style="{StaticResource PrimaryButton}"
+                                                    Background="#2ed573"
+                                                    Padding="11,6" FontSize="11"
+                                                    Click="EnableAutoUnseal_Click"/>
+                                            <Button x:Name="btnRevokeAutoUnseal"
+                                                    Content="{DynamicResource Service_Btn_RevokeUnseal}"
+                                                    Style="{StaticResource ToolbarButton}"
+                                                    Foreground="#ff6b6b"
+                                                    Padding="11,6" FontSize="11" Margin="8,0,0,0"
+                                                    Click="RevokeAutoUnseal_Click"/>
                                         </StackPanel>
-                                    </Grid>
+                                    </StackPanel>
+                                </Border>
 
-                                    <!-- Custom Backup Directory -->
-                                    <TextBlock Text="Carpeta de Almacenamiento de Respaldos:" Foreground="#cbd5e1" FontSize="11" Margin="0,0,0,4"/>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox x:Name="txtCustomBackupDir"
-                                                 Style="{StaticResource ModernTextBox}"
-                                                 Tag="Por defecto: %LOCALAPPDATA%\Arca\Backups"/>
-                                        <Button Grid.Column="1"
-                                                Content="📁 Examinar..."
-                                                Style="{StaticResource ToolbarButton}"
-                                                Padding="12,8" Margin="8,0,0,0"
-                                                Click="BrowseBackupDir_Click"/>
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
+                                <!-- Service Behavior & Vault Directory -->
+                                <Border Background="#16213e" CornerRadius="6" Padding="12" BorderBrush="#223354" BorderThickness="1">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="210"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
 
-                            <!-- Section: Export Location -->
-                            <Border Background="#16213e" CornerRadius="6" Padding="14" Margin="0,0,0,12" BorderBrush="#223354" BorderThickness="1">
-                                <StackPanel>
-                                    <TextBlock Text="📦 Exportación de Baúl (.arcavault)" FontWeight="Bold" Foreground="#ffa502" FontSize="13" Margin="0,0,0,8"/>
-                                    
-                                    <TextBlock Text="Carpeta predeterminada para guardar exportaciones:" Foreground="#cbd5e1" FontSize="11" Margin="0,0,0,4"/>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox x:Name="txtDefaultExportDir"
-                                                 Style="{StaticResource ModernTextBox}"
-                                                 Tag="Por defecto: Carpeta de Documentos del usuario"/>
-                                        <Button Grid.Column="1"
-                                                Content="📁 Examinar..."
-                                                Style="{StaticResource ToolbarButton}"
-                                                Padding="12,8" Margin="8,0,0,0"
-                                                Click="BrowseExportDir_Click"/>
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
+                                            <!-- Startup Type -->
+                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                                    <TextBlock Text="{DynamicResource Service_StartupMode_Label}" Foreground="#cbd5e1" FontSize="11" VerticalAlignment="Center"/>
+                                                    <Border Style="{StaticResource HelpBadge}" ToolTip="{DynamicResource Help_ServiceStartupMode}">
+                                                        <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="#e2e8f0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                </StackPanel>
+                                                <ComboBox x:Name="cmbServiceStartupMode" Style="{StaticResource ModernComboBox}">
+                                                    <ComboBoxItem Content="{DynamicResource Service_Startup_Auto}" Tag="auto" IsSelected="True"/>
+                                                    <ComboBoxItem Content="{DynamicResource Service_Startup_Delayed}" Tag="delayed-auto"/>
+                                                    <ComboBoxItem Content="{DynamicResource Service_Startup_Manual}" Tag="demand"/>
+                                                </ComboBox>
+                                            </StackPanel>
 
-                            <!-- Section: General Application Behavior -->
-                            <Border Background="#16213e" CornerRadius="6" Padding="14" Margin="0,0,0,12" BorderBrush="#223354" BorderThickness="1">
-                                <StackPanel>
-                                    <TextBlock Text="🖥️ Comportamiento del Sistema" FontWeight="Bold" Foreground="#e94560" FontSize="13" Margin="0,0,0,8"/>
-                                    
-                                    <CheckBox x:Name="chkMinimizeToTray"
-                                              Content="Minimizar a la bandeja del sistema (System Tray) al cerrar"
-                                              Foreground="#cbd5e1" FontSize="11" Margin="0,0,0,8" IsChecked="True"/>
+                                            <!-- Vault Folder -->
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="{DynamicResource Service_Dir_Label}" Foreground="#cbd5e1" FontSize="11" Margin="0,0,0,4"/>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox x:Name="txtServiceVaultDir"
+                                                             Style="{StaticResource ModernTextBox}"
+                                                             Tag="{DynamicResource Service_Dir_Placeholder}"/>
+                                                    <Button Grid.Column="1"
+                                                            Content="{DynamicResource Btn_Browse}"
+                                                            Style="{StaticResource ToolbarButton}"
+                                                            Padding="10,7" Margin="6,0,0,0"
+                                                            Click="BrowseServiceVaultDir_Click"/>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Grid>
 
-                                    <CheckBox x:Name="chkAuditLogging"
-                                              Content="Habilitar registro y monitoreo de auditoría en tiempo real"
-                                              Foreground="#cbd5e1" FontSize="11" IsChecked="True"/>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-                    </ScrollViewer>
+                                        <StackPanel Orientation="Horizontal">
+                                            <CheckBox x:Name="chkPauseEmbeddedWhenServiceActive"
+                                                      Content="{DynamicResource Service_PauseEmbedded_Check}"
+                                                      Foreground="#cbd5e1" FontSize="11"
+                                                      IsChecked="False" VerticalAlignment="Center"/>
+                                            <Border Style="{StaticResource HelpBadge}" ToolTip="{DynamicResource Help_PauseEmbedded}">
+                                                <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="#e2e8f0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </TabItem>
+
+                        <!-- TAB 4: BACKUPS & EXPORT -->
+                        <TabItem Header="{DynamicResource Settings_Tab_Backups}" Style="{StaticResource SettingsTabItem}">
+                            <StackPanel>
+                                <!-- Auto-Backups -->
+                                <Border Background="#16213e" CornerRadius="6" Padding="14" Margin="0,0,0,12" BorderBrush="#223354" BorderThickness="1">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                            <TextBlock Text="{DynamicResource Settings_AutoBackup_Section}" FontWeight="Bold" Foreground="#4ecdc4" FontSize="13" VerticalAlignment="Center"/>
+                                            <Border Style="{StaticResource HelpBadge}" ToolTip="{DynamicResource Help_AutoBackup}">
+                                                <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="#e2e8f0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </StackPanel>
+
+                                        <CheckBox x:Name="chkAutoBackupEnabled"
+                                                  Content="{DynamicResource Settings_AutoBackup_Enable}"
+                                                  Foreground="#f8fafc" FontSize="12" FontWeight="SemiBold"
+                                                  Margin="0,0,0,10" IsChecked="True"/>
+
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                                <TextBlock Text="{DynamicResource Settings_AutoBackup_Interval}" Foreground="#cbd5e1" FontSize="11" Margin="0,0,0,4"/>
+                                                <ComboBox x:Name="cmbAutoBackupInterval" Style="{StaticResource ModernComboBox}">
+                                                    <ComboBoxItem Content="{DynamicResource Settings_Interval_1h}" Tag="1"/>
+                                                    <ComboBoxItem Content="{DynamicResource Settings_Interval_3h}" Tag="3"/>
+                                                    <ComboBoxItem Content="{DynamicResource Settings_Interval_6h}" Tag="6" IsSelected="True"/>
+                                                    <ComboBoxItem Content="{DynamicResource Settings_Interval_12h}" Tag="12"/>
+                                                    <ComboBoxItem Content="{DynamicResource Settings_Interval_24h}" Tag="24"/>
+                                                </ComboBox>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                                <TextBlock Text="{DynamicResource Settings_AutoBackup_Snapshots}" Foreground="#cbd5e1" FontSize="11" Margin="0,0,0,4"/>
+                                                <ComboBox x:Name="cmbMaxSnapshots" Style="{StaticResource ModernComboBox}">
+                                                    <ComboBoxItem Content="{DynamicResource Settings_Snapshots_5}" Tag="5"/>
+                                                    <ComboBoxItem Content="{DynamicResource Settings_Snapshots_10}" Tag="10"/>
+                                                    <ComboBoxItem Content="{DynamicResource Settings_Snapshots_15}" Tag="15" IsSelected="True"/>
+                                                    <ComboBoxItem Content="{DynamicResource Settings_Snapshots_30}" Tag="30"/>
+                                                    <ComboBoxItem Content="{DynamicResource Settings_Snapshots_50}" Tag="50"/>
+                                                </ComboBox>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <TextBlock Text="{DynamicResource Settings_AutoBackup_Folder}" Foreground="#cbd5e1" FontSize="11" Margin="0,0,0,4"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="txtCustomBackupDir"
+                                                     Style="{StaticResource ModernTextBox}"
+                                                     Tag="{DynamicResource Settings_BackupDir_Placeholder}"/>
+                                            <Button Grid.Column="1"
+                                                    Content="{DynamicResource Btn_Browse}"
+                                                    Style="{StaticResource ToolbarButton}"
+                                                    Padding="12,8" Margin="8,0,0,0"
+                                                    Click="BrowseBackupDir_Click"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Export Location -->
+                                <Border Background="#16213e" CornerRadius="6" Padding="14" BorderBrush="#223354" BorderThickness="1">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Settings_Export_Section}" FontWeight="Bold" Foreground="#ffa502" FontSize="13" Margin="0,0,0,8"/>
+
+                                        <TextBlock Text="{DynamicResource Settings_Export_Folder}" Foreground="#cbd5e1" FontSize="11" Margin="0,0,0,4"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="txtDefaultExportDir"
+                                                     Style="{StaticResource ModernTextBox}"
+                                                     Tag="{DynamicResource Settings_ExportDir_Placeholder}"/>
+                                            <Button Grid.Column="1"
+                                                    Content="{DynamicResource Btn_Browse}"
+                                                    Style="{StaticResource ToolbarButton}"
+                                                    Padding="12,8" Margin="8,0,0,0"
+                                                    Click="BrowseExportDir_Click"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </TabItem>
+                    </TabControl>
 
                     <!-- Footer -->
                     <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
-                        <Button Content="Cancelar"
+                        <Button Content="{DynamicResource Btn_Cancel}"
                                 Style="{StaticResource ToolbarButton}"
                                 Padding="15,9"
                                 Click="CloseSettingsButton_Click"/>
-                        <Button Content="💾 Guardar Ajustes"
+                        <Button Content="{DynamicResource Btn_SaveSettings}"
                                 Style="{StaticResource PrimaryButton}"
                                 Margin="10,0,0,0"
                                 Padding="18,9"
@@ -1649,7 +2075,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                <TextBlock Text="🔐" FontSize="24" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBlock Text="🔐" FontSize="24" Foreground="#4ecdc4" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <TextBlock Text="ARCA.NET" FontWeight="Bold" FontSize="20" Foreground="#e94560" VerticalAlignment="Center"/>
                                 <Border Background="#0f3460" CornerRadius="4" Padding="6,2" Margin="10,0,0,0" VerticalAlignment="Center">
                                     <TextBlock x:Name="txtAboutVersion" FontSize="11" Foreground="#4ecdc4" FontWeight="Bold"/>
@@ -1717,7 +2143,7 @@
                                             <RowDefinition Height="Auto"/>
                                         </Grid.RowDefinitions>
 
-                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Autor / Dev:" Foreground="#8e9bb0" FontSize="11" Margin="0,0,12,6"/>
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource About_Author_Label}" Foreground="#8e9bb0" FontSize="11" Margin="0,0,12,6"/>
                                         <TextBlock Grid.Row="0" Grid.Column="1" Text="{DynamicResource About_Dev_Name}" Foreground="#ffffff" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,6"/>
 
                                         <TextBlock Grid.Row="1" Grid.Column="0" Text="Email:" Foreground="#8e9bb0" FontSize="11" Margin="0,0,12,6"/>
@@ -1748,8 +2174,8 @@
                             <!-- Section: License & Platform -->
                             <Border Background="#16213e" CornerRadius="6" Padding="14" BorderBrush="#223354" BorderThickness="1">
                                 <StackPanel>
-                                    <TextBlock Text="📜 Licencia y Ecosistema" FontWeight="Bold" Foreground="#a8bbd9" FontSize="13" Margin="0,0,0,6"/>
-                                    <TextBlock Text="Arca.NET Suite &amp; Arca.SDK están licenciados bajo Open Source MIT License.&#x0a;Compatible con .NET 10, .NET 8, .NET 6 y .NET Framework 4.8+"
+                                    <TextBlock Text="{DynamicResource About_License_Title}" FontWeight="Bold" Foreground="#a8bbd9" FontSize="13" Margin="0,0,0,6"/>
+                                    <TextBlock Text="{DynamicResource About_License_Desc}"
                                                Foreground="#8e9bb0" FontSize="11" LineHeight="16"/>
                                 </StackPanel>
                             </Border>
