@@ -4,9 +4,6 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.4.0</Version>
-    <AssemblyVersion>1.4.0.0</AssemblyVersion>
-    <FileVersion>1.4.0.0</FileVersion>
     <Description>Servicio de Windows 24/7 para Arca.NET Vault sobre Windows Named Pipes con DPAPI Auto-Unseal y recarga en caliente.</Description>
   </PropertyGroup>
 

@@ -34,6 +34,8 @@ public sealed class AppSettings
     // Windows Service (24/7) & DPAPI Auto-Unseal
     public bool AutoUnsealEnabled { get; set; } = false;
     public string? ServiceVaultDirectory { get; set; }
+    public string ServiceStartupMode { get; set; } = "auto"; // "auto", "delayed-auto", "demand"
+    public bool PauseEmbeddedServerWhenServiceActive { get; set; } = false;
 }
 
 public sealed class SettingsService

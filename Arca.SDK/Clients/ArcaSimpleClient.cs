@@ -12,6 +12,7 @@ public sealed class ArcaSimpleClient : IArcaClient
 {
     private readonly string _pipeName;
     private readonly string? _targetUser;
+    private readonly bool _hasCustomPipeName;
     private readonly bool _hasExplicitTarget;
     private readonly bool _allowAutoDiscovery;
     private readonly bool _validatePipeOwner;
@@ -33,15 +34,16 @@ public sealed class ArcaSimpleClient : IArcaClient
             throw new ArgumentNullException(nameof(options));
 
         _targetUser = string.IsNullOrWhiteSpace(options.TargetUser) ? null : options.TargetUser!.Trim();
-        _hasExplicitTarget = !string.IsNullOrWhiteSpace(options.CustomPipeName) || _targetUser != null;
-        _pipeName = !string.IsNullOrWhiteSpace(options.CustomPipeName)
+        _hasCustomPipeName = !string.IsNullOrWhiteSpace(options.CustomPipeName);
+        _hasExplicitTarget = _hasCustomPipeName || _targetUser != null;
+        _pipeName = _hasCustomPipeName
             ? options.CustomPipeName!.Trim()
             : ArcaConstants.GetUserPipeName(_targetUser);
 
         _timeoutMs = (int)options.Timeout.TotalMilliseconds;
         _apiKey = options.ApiKey;
         _validatePipeOwner = options.ValidatePipeOwner;
-        _preferWindowsService = options.PreferWindowsService && !_hasExplicitTarget;
+        _preferWindowsService = options.PreferWindowsService && !_hasCustomPipeName;
         _allowAutoDiscovery = options.AllowPipeAutoDiscovery ?? !_hasExplicitTarget;
     }
 
@@ -594,12 +596,20 @@ public sealed class ArcaSimpleClient : IArcaClient
 
         var candidates = new List<string>();
 
-        // 1. Priorizar el Servicio de Windows 24/7 ("arca-vault-service") si no hay objetivo explícito
-        if (_preferWindowsService)
+        // 1. Si NO se indicó TargetUser ni CustomPipeName, priorizar el Servicio Windows 24/7 ("arca-vault-service")
+        if (_preferWindowsService && _targetUser == null)
             candidates.Add(ArcaConstants.ServicePipeName);
 
         if (!string.IsNullOrWhiteSpace(_pipeName) && !candidates.Contains(_pipeName, StringComparer.OrdinalIgnoreCase))
             candidates.Add(_pipeName);
+
+        // 2. Si se configuró TargetUser (ej. app IIS migrada) y su sesión RDP está cerrada,
+        //    permitir fallback seguro al pipe oficial del Servicio 24/7 ("arca-vault-service")
+        if (_preferWindowsService && _targetUser != null &&
+            !candidates.Contains(ArcaConstants.ServicePipeName, StringComparer.OrdinalIgnoreCase))
+        {
+            candidates.Add(ArcaConstants.ServicePipeName);
+        }
 
         if (_allowAutoDiscovery)
         {

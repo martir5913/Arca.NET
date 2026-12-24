@@ -1786,8 +1786,8 @@
                         <!-- TAB 3: WINDOWS SERVICE (24/7) & DPAPI AUTO-UNSEAL -->
                         <TabItem Header="{DynamicResource Settings_Tab_Service}" Style="{StaticResource SettingsTabItem}">
                             <StackPanel>
-                                <!-- Service Status Card -->
-                                <Border Background="#16213e" CornerRadius="6" Padding="14" Margin="0,0,0,12" BorderBrush="#223354" BorderThickness="1">
+                                <!-- Service Status & Lifecycle Card -->
+                                <Border Background="#16213e" CornerRadius="6" Padding="12" Margin="0,0,0,10" BorderBrush="#223354" BorderThickness="1">
                                     <StackPanel>
                                         <Grid Margin="0,0,0,6">
                                             <Grid.ColumnDefinitions>
@@ -1803,72 +1803,136 @@
                                             <Button Grid.Column="1"
                                                     Content="{DynamicResource Service_Btn_Check}"
                                                     Style="{StaticResource ToolbarButton}"
-                                                    Padding="10,4" FontSize="11"
+                                                    Padding="9,4" FontSize="11"
                                                     Click="RefreshServiceStatus_Click"/>
                                         </Grid>
 
-                                        <TextBlock Text="{DynamicResource Service_Section_Desc}" Foreground="#8e9bb0" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
-
-                                        <Border Background="#0f3460" CornerRadius="5" Padding="10,7">
+                                        <Border Background="#0f3460" CornerRadius="5" Padding="10,6" Margin="0,0,0,8">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="{DynamicResource Service_Status_Label}" Foreground="#94a3b8" FontSize="11" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                                 <TextBlock x:Name="txtServiceStatusBadge" Text="..." Foreground="#f8fafc" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Border>
+
+                                        <!-- Direct Lifecycle Management Controls -->
+                                        <WrapPanel>
+                                            <Button x:Name="btnInstallService"
+                                                    Content="{DynamicResource Service_Btn_Install}"
+                                                    Style="{StaticResource PrimaryButton}"
+                                                    Background="#2ed573"
+                                                    Padding="10,6" FontSize="11" Margin="0,0,6,4"
+                                                    Click="InstallService_Click"/>
+                                            <Button x:Name="btnStartService"
+                                                    Content="{DynamicResource Service_Btn_Start}"
+                                                    Style="{StaticResource ToolbarButton}"
+                                                    Padding="10,6" FontSize="11" Margin="0,0,6,4"
+                                                    Click="StartService_Click"/>
+                                            <Button x:Name="btnStopService"
+                                                    Content="{DynamicResource Service_Btn_Stop}"
+                                                    Style="{StaticResource ToolbarButton}"
+                                                    Padding="10,6" FontSize="11" Margin="0,0,6,4"
+                                                    Click="StopService_Click"/>
+                                            <Button x:Name="btnRestartService"
+                                                    Content="{DynamicResource Service_Btn_Restart}"
+                                                    Style="{StaticResource ToolbarButton}"
+                                                    Padding="10,6" FontSize="11" Margin="0,0,6,4"
+                                                    Click="RestartService_Click"/>
+                                            <Button x:Name="btnUninstallService"
+                                                    Content="{DynamicResource Service_Btn_Uninstall}"
+                                                    Style="{StaticResource ToolbarButton}"
+                                                    Foreground="#ff6b6b"
+                                                    Padding="10,6" FontSize="11" Margin="0,0,6,4"
+                                                    Click="UninstallService_Click"/>
+                                            <Button Content="{DynamicResource Service_Btn_CopyInstallCmd}"
+                                                    Style="{StaticResource ToolbarButton}"
+                                                    Padding="10,6" FontSize="11" Margin="0,0,0,4"
+                                                    Click="CopyServiceInstallCmd_Click"/>
+                                        </WrapPanel>
                                     </StackPanel>
                                 </Border>
 
                                 <!-- DPAPI Auto-Unseal Card -->
-                                <Border Background="#16213e" CornerRadius="6" Padding="14" Margin="0,0,0,12" BorderBrush="#223354" BorderThickness="1">
+                                <Border Background="#16213e" CornerRadius="6" Padding="12" Margin="0,0,0,10" BorderBrush="#223354" BorderThickness="1">
                                     <StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                            <TextBlock Text="{DynamicResource Service_AutoUnseal_Title}" FontWeight="Bold" Foreground="#ffa502" FontSize="13" VerticalAlignment="Center"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                            <TextBlock Text="{DynamicResource Service_AutoUnseal_Title}" FontWeight="Bold" Foreground="#ffa502" FontSize="12.5" VerticalAlignment="Center"/>
                                             <Border Style="{StaticResource HelpBadge}" ToolTip="{DynamicResource Help_AutoUnseal}">
                                                 <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="#e2e8f0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                             </Border>
                                         </StackPanel>
 
-                                        <TextBlock x:Name="txtAutoUnsealStatus" Text="..." Foreground="#cbd5e1" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                        <TextBlock x:Name="txtAutoUnsealStatus" Text="..." Foreground="#cbd5e1" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
 
                                         <StackPanel Orientation="Horizontal">
                                             <Button x:Name="btnEnableAutoUnseal"
                                                     Content="{DynamicResource Service_Btn_EnableUnseal}"
                                                     Style="{StaticResource PrimaryButton}"
                                                     Background="#2ed573"
-                                                    Padding="12,7" FontSize="11.5"
+                                                    Padding="11,6" FontSize="11"
                                                     Click="EnableAutoUnseal_Click"/>
                                             <Button x:Name="btnRevokeAutoUnseal"
                                                     Content="{DynamicResource Service_Btn_RevokeUnseal}"
                                                     Style="{StaticResource ToolbarButton}"
                                                     Foreground="#ff6b6b"
-                                                    Padding="12,7" FontSize="11.5" Margin="8,0,0,0"
+                                                    Padding="11,6" FontSize="11" Margin="8,0,0,0"
                                                     Click="RevokeAutoUnseal_Click"/>
-                                            <Button Content="{DynamicResource Service_Btn_CopyInstallCmd}"
-                                                    Style="{StaticResource ToolbarButton}"
-                                                    Padding="10,7" FontSize="11" Margin="8,0,0,0"
-                                                    Click="CopyServiceInstallCmd_Click"/>
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
 
-                                <!-- Shared Vault Directory -->
-                                <Border Background="#16213e" CornerRadius="6" Padding="14" BorderBrush="#223354" BorderThickness="1">
+                                <!-- Service Behavior & Vault Directory -->
+                                <Border Background="#16213e" CornerRadius="6" Padding="12" BorderBrush="#223354" BorderThickness="1">
                                     <StackPanel>
-                                        <TextBlock Text="{DynamicResource Service_Dir_Label}" Foreground="#cbd5e1" FontSize="11" Margin="0,0,0,4"/>
-                                        <Grid>
+                                        <Grid Margin="0,0,0,8">
                                             <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="210"/>
                                                 <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBox x:Name="txtServiceVaultDir"
-                                                     Style="{StaticResource ModernTextBox}"
-                                                     Tag="{DynamicResource Service_Dir_Placeholder}"/>
-                                            <Button Grid.Column="1"
-                                                    Content="{DynamicResource Btn_Browse}"
-                                                    Style="{StaticResource ToolbarButton}"
-                                                    Padding="12,8" Margin="8,0,0,0"
-                                                    Click="BrowseServiceVaultDir_Click"/>
+
+                                            <!-- Startup Type -->
+                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                                    <TextBlock Text="{DynamicResource Service_StartupMode_Label}" Foreground="#cbd5e1" FontSize="11" VerticalAlignment="Center"/>
+                                                    <Border Style="{StaticResource HelpBadge}" ToolTip="{DynamicResource Help_ServiceStartupMode}">
+                                                        <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="#e2e8f0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                </StackPanel>
+                                                <ComboBox x:Name="cmbServiceStartupMode" Style="{StaticResource ModernComboBox}">
+                                                    <ComboBoxItem Content="{DynamicResource Service_Startup_Auto}" Tag="auto" IsSelected="True"/>
+                                                    <ComboBoxItem Content="{DynamicResource Service_Startup_Delayed}" Tag="delayed-auto"/>
+                                                    <ComboBoxItem Content="{DynamicResource Service_Startup_Manual}" Tag="demand"/>
+                                                </ComboBox>
+                                            </StackPanel>
+
+                                            <!-- Vault Folder -->
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="{DynamicResource Service_Dir_Label}" Foreground="#cbd5e1" FontSize="11" Margin="0,0,0,4"/>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox x:Name="txtServiceVaultDir"
+                                                             Style="{StaticResource ModernTextBox}"
+                                                             Tag="{DynamicResource Service_Dir_Placeholder}"/>
+                                                    <Button Grid.Column="1"
+                                                            Content="{DynamicResource Btn_Browse}"
+                                                            Style="{StaticResource ToolbarButton}"
+                                                            Padding="10,7" Margin="6,0,0,0"
+                                                            Click="BrowseServiceVaultDir_Click"/>
+                                                </Grid>
+                                            </StackPanel>
                                         </Grid>
+
+                                        <StackPanel Orientation="Horizontal">
+                                            <CheckBox x:Name="chkPauseEmbeddedWhenServiceActive"
+                                                      Content="{DynamicResource Service_PauseEmbedded_Check}"
+                                                      Foreground="#cbd5e1" FontSize="11"
+                                                      IsChecked="False" VerticalAlignment="Center"/>
+                                            <Border Style="{StaticResource HelpBadge}" ToolTip="{DynamicResource Help_PauseEmbedded}">
+                                                <TextBlock Text="?" FontSize="10" FontWeight="Bold" Foreground="#e2e8f0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </StackPanel>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>

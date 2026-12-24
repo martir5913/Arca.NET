@@ -525,6 +525,40 @@ public sealed class SecurityAndSdkTests : IDisposable
         Assert.Null(DpapiAutoUnsealService.TryUnsealKey(vaultPath, salt));
     }
 
+    [Fact]
+    public async Task Sdk_ConnectsToWindowsServicePipe_AndFallsBackFromOfflineTargetUser()
+    {
+        var (rawKey, keyHash) = ApiKeyService.GenerateApiKey();
+
+        // Levantar SecretPipeServer en el pipe oficial del Servicio 24/7 ("arca-vault-service")
+        using var serviceServer = new SecretPipeServer(new PipeServerOptions
+        {
+            CustomPipeName = Arca.Core.Common.ArcaConstants.ServicePipeName,
+            RequireAuthentication = true,
+            AllowIisUsers = false,
+            AuditLogDirectory = Path.Combine(_tempDir, $"svc-logs-{Guid.NewGuid():N}")
+        });
+        serviceServer.UpdateSecrets([new SecretEntry(Guid.NewGuid(), "Conn", "Server=Prod247;", "WebPortal")]);
+        serviceServer.UpdateApiKeys([
+            new ApiKeyEntry(Guid.NewGuid(), "WebPortalKey", keyHash, null, DateTime.UtcNow, null, true,
+                new ApiKeyPermissions(AccessLevel.Restricted, [], ["WebPortal:*"], CanList: false))
+        ]);
+        serviceServer.Start();
+        await Task.Delay(120);
+
+        // 1. Cliente estándar (sin TargetUser) prioriza automáticamente arca-vault-service
+        using var defaultClient = new ArcaSimpleClient(apiKey: rawKey);
+        Assert.Equal("Server=Prod247;", await defaultClient.GetSecretValueAsync("WebPortal:Conn"));
+
+        // 2. Cliente IIS legacy con TargetUser cuya sesión RDP está cerrada hace fallback seguro a arca-vault-service
+        using var migratedIisClient = new ArcaSimpleClient(
+            apiKey: rawKey,
+            timeout: TimeSpan.FromSeconds(3),
+            targetUser: "offline_rdp_user_test");
+        var folderSecrets = await migratedIisClient.GetFolderSecretsAsync("WebPortal");
+        Assert.Equal("Server=Prod247;", folderSecrets["Conn"]);
+    }
+
     public void Dispose()
     {
         try { if (Directory.Exists(_tempDir)) Directory.Delete(_tempDir, recursive: true); } catch { }

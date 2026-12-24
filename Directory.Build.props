@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <!-- Fuente única de verdad para el versionamiento de toda la suite Arca.NET -->
+    <ArcaVersion>1.4.0</ArcaVersion>
+
+    <Version>$(ArcaVersion)</Version>
+    <AssemblyVersion>$(ArcaVersion).0</AssemblyVersion>
+    <FileVersion>$(ArcaVersion).0</FileVersion>
+    <InformationalVersion>$(ArcaVersion)</InformationalVersion>
+
+    <Authors>Ing. Fredy Martir</Authors>
+    <Company>Ing. Fredy Martir</Company>
+    <Copyright>Copyright (c) 2026 Ing. Fredy Martir. All rights reserved.</Copyright>
+  </PropertyGroup>
+</Project>

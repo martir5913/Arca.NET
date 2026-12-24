@@ -253,7 +253,19 @@
     <system:String x:Key="Service_Btn_RevokeUnseal">🔒 Revoke Auto-Unseal</system:String>
     <system:String x:Key="Service_Dir_Label">Vault folder for 24/7 Service:</system:String>
     <system:String x:Key="Service_Dir_Placeholder">Default: %ProgramData%\Arca (or current vault folder)</system:String>
-    <system:String x:Key="Service_Btn_CopyInstallCmd">📋 Copy PowerShell install command</system:String>
+    <system:String x:Key="Service_Btn_CopyInstallCmd">📋 Copy Script</system:String>
+    <system:String x:Key="Service_Btn_Install">⚙️ Install</system:String>
+    <system:String x:Key="Service_Btn_Start">▶️ Start</system:String>
+    <system:String x:Key="Service_Btn_Stop">⏹️ Stop</system:String>
+    <system:String x:Key="Service_Btn_Restart">🔁 Restart</system:String>
+    <system:String x:Key="Service_Btn_Uninstall">🗑️ Uninstall Service</system:String>
+    <system:String x:Key="Service_StartupMode_Label">Windows service startup type:</system:String>
+    <system:String x:Key="Service_Startup_Auto">Automatic (Recommended)</system:String>
+    <system:String x:Key="Service_Startup_Delayed">Automatic (Delayed Start)</system:String>
+    <system:String x:Key="Service_Startup_Manual">Manual</system:String>
+    <system:String x:Key="Service_PauseEmbedded_Check">Use this app only as an admin console while the 24/7 Service is running</system:String>
+    <system:String x:Key="Help_ServiceStartupMode">Controls how ArcaVaultService starts on Windows boot: Automatic starts immediately (best for IIS), Delayed waits for core OS services, and Manual starts only on demand.</system:String>
+    <system:String x:Key="Help_PauseEmbedded">When ArcaVaultService is already running on this host, pauses this WPF window's embedded pipe server to prevent duplicate pipes and act purely as an administration console.</system:String>
 
     <!-- About Dialog -->
     <system:String x:Key="Btn_About">ℹ️ About</system:String>

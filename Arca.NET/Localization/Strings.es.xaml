@@ -253,7 +253,19 @@
     <system:String x:Key="Service_Btn_RevokeUnseal">🔒 Revocar Auto-Unseal</system:String>
     <system:String x:Key="Service_Dir_Label">Carpeta del baúl para el Servicio 24/7:</system:String>
     <system:String x:Key="Service_Dir_Placeholder">Por defecto: %ProgramData%\Arca (o la carpeta del baúl actual)</system:String>
-    <system:String x:Key="Service_Btn_CopyInstallCmd">📋 Copiar comando PowerShell de instalación</system:String>
+    <system:String x:Key="Service_Btn_CopyInstallCmd">📋 Copiar Script</system:String>
+    <system:String x:Key="Service_Btn_Install">⚙️ Instalar</system:String>
+    <system:String x:Key="Service_Btn_Start">▶️ Iniciar</system:String>
+    <system:String x:Key="Service_Btn_Stop">⏹️ Detener</system:String>
+    <system:String x:Key="Service_Btn_Restart">🔁 Reiniciar</system:String>
+    <system:String x:Key="Service_Btn_Uninstall">🗑️ Quitar Servicio</system:String>
+    <system:String x:Key="Service_StartupMode_Label">Tipo de inicio del servicio Windows:</system:String>
+    <system:String x:Key="Service_Startup_Auto">Automático (Recomendado)</system:String>
+    <system:String x:Key="Service_Startup_Delayed">Automático (Inicio retrasado)</system:String>
+    <system:String x:Key="Service_Startup_Manual">Manual</system:String>
+    <system:String x:Key="Service_PauseEmbedded_Check">Usar esta app solo como consola administrativa cuando el Servicio 24/7 esté activo</system:String>
+    <system:String x:Key="Help_ServiceStartupMode">Define cómo inicia ArcaVaultService al encender Windows: Automático arranca de inmediato (ideal para IIS), Diferido espera a otros servicios del sistema, y Manual solo inicia cuando tú lo ordenas.</system:String>
+    <system:String x:Key="Help_PauseEmbedded">Si ArcaVaultService ya está activo en la máquina, desactiva el servidor embebido de esta ventana WPF para evitar pipes duplicados y operar únicamente como panel de administración.</system:String>
 
     <!-- About Dialog -->
     <system:String x:Key="Btn_About">ℹ️ Acerca de</system:String>

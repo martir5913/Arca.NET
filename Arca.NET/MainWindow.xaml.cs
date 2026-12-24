@@ -137,7 +137,7 @@ public partial class MainWindow : Window
 
         if (apiKeysLoaded)
         {
-            _secretServer.Start();
+            ApplyEmbeddedServerPolicy(_settingsService.Current);
         }
         else
         {
@@ -147,6 +147,26 @@ public partial class MainWindow : Window
         }
 
         UpdateStatusBar();
+    }
+
+    private void ApplyEmbeddedServerPolicy(AppSettings settings)
+    {
+        var pauseEmbedded = settings.PauseEmbeddedServerWhenServiceActive &&
+                            QueryWindowsServiceState(ArcaConstants.WindowsServiceName) == "RUNNING";
+
+        if (pauseEmbedded)
+        {
+            if (_secretServer.IsRunning)
+                _secretServer.Stop();
+        }
+        else
+        {
+            _secretServer.UpdateSecrets(_secrets);
+            _secretServer.UpdateApiKeys(_apiKeys);
+            _secretServer.RequireAuthentication = true;
+            if (!_secretServer.IsRunning)
+                _secretServer.Start();
+        }
     }
 
     private void MainWindow_StateChanged(object? sender, EventArgs e)
@@ -198,6 +218,13 @@ public partial class MainWindow : Window
 
     private void UpdateStatusBar()
     {
+        var serviceRunning = QueryWindowsServiceState(ArcaConstants.WindowsServiceName) == "RUNNING";
+        if (_settingsService.Current.PauseEmbeddedServerWhenServiceActive && serviceRunning && !_secretServer.IsRunning)
+        {
+            txtStatus.Text = LocalizationService.GetString("Service_Status_Running", "🟢 Activo (Sirviendo en arca-vault-service)");
+            return;
+        }
+
         var authStatus = _secretServer.RequireAuthentication ? "🔐" : "⚠️";
         var baseStatus = LocalizationService.GetString("Status_VaultActive", "Baúl activo - Servidor SDK listo");
         txtStatus.Text = $"{baseStatus} {authStatus}";
@@ -1995,6 +2022,16 @@ public partial class MainWindow : Window
         txtServiceVaultDir.Text = string.IsNullOrWhiteSpace(s.ServiceVaultDirectory)
             ? currentVaultDir
             : s.ServiceVaultDirectory;
+        chkPauseEmbeddedWhenServiceActive.IsChecked = s.PauseEmbeddedServerWhenServiceActive;
+
+        foreach (System.Windows.Controls.ComboBoxItem item in cmbServiceStartupMode.Items)
+        {
+            if (string.Equals(item.Tag?.ToString(), s.ServiceStartupMode, StringComparison.OrdinalIgnoreCase))
+            {
+                cmbServiceStartupMode.SelectedItem = item;
+                break;
+            }
+        }
 
         RefreshServiceStatusUi();
 
@@ -2086,6 +2123,16 @@ public partial class MainWindow : Window
 
         var singleInstanceChanged = current.SingleServerInstancePerMachine != singleInstance;
 
+        var serviceStartupMode = "auto";
+        if (cmbServiceStartupMode.SelectedItem is System.Windows.Controls.ComboBoxItem startupItem &&
+            startupItem.Tag is string startupTag && !string.IsNullOrEmpty(startupTag))
+        {
+            serviceStartupMode = startupTag;
+        }
+
+        var pauseEmbedded = chkPauseEmbeddedWhenServiceActive.IsChecked == true;
+        var startupModeChanged = !string.Equals(current.ServiceStartupMode, serviceStartupMode, StringComparison.OrdinalIgnoreCase);
+
         var serviceVaultDir = txtServiceVaultDir.Text.Trim();
         var updated = new AppSettings
         {
@@ -2103,7 +2150,9 @@ public partial class MainWindow : Window
             AuditRetentionDays = auditRetentionDays,
             ClipboardClearSeconds = clipboardClearSeconds,
             AutoUnsealEnabled = DpapiAutoUnsealService.HasUnsealFile(_vaultRepository.GetVaultPath()),
-            ServiceVaultDirectory = string.IsNullOrWhiteSpace(serviceVaultDir) ? null : serviceVaultDir
+            ServiceVaultDirectory = string.IsNullOrWhiteSpace(serviceVaultDir) ? null : serviceVaultDir,
+            ServiceStartupMode = serviceStartupMode,
+            PauseEmbeddedServerWhenServiceActive = pauseEmbedded
         };
 
         _settingsService.Save(updated);
@@ -2116,6 +2165,14 @@ public partial class MainWindow : Window
         else
         {
             _secretServer.AuditService.IsEnabled = updated.AuditLoggingEnabled;
+        }
+
+        ApplyEmbeddedServerPolicy(updated);
+        UpdateStatusBar();
+
+        if (startupModeChanged && QueryWindowsServiceState(ArcaConstants.WindowsServiceName) != "NOT_INSTALLED")
+        {
+            _ = RunElevatedAsync("sc.exe", $"config \"{ArcaConstants.WindowsServiceName}\" start= {serviceStartupMode}");
         }
 
         _autoBackupService.Configure(
@@ -2159,12 +2216,21 @@ public partial class MainWindow : Window
     private void RefreshServiceStatusUi()
     {
         var state = QueryWindowsServiceState(ArcaConstants.WindowsServiceName);
+        var isInstalled = state != "NOT_INSTALLED";
+        var isRunning = state == "RUNNING";
+
         txtServiceStatusBadge.Text = state switch
         {
             "RUNNING" => LocalizationService.GetString("Service_Status_Running", "🟢 Activo (Sirviendo en arca-vault-service)"),
             "STOPPED" => LocalizationService.GetString("Service_Status_Stopped", "🟡 Instalado pero detenido"),
             _ => LocalizationService.GetString("Service_Status_NotInstalled", "⚪ No instalado (Usando servidor embebido WPF)")
         };
+
+        btnInstallService.IsEnabled = !isInstalled;
+        btnStartService.IsEnabled = isInstalled && !isRunning;
+        btnStopService.IsEnabled = isRunning;
+        btnRestartService.IsEnabled = isInstalled;
+        btnUninstallService.IsEnabled = isInstalled;
 
         var hasUnseal = DpapiAutoUnsealService.HasUnsealFile(_vaultRepository.GetVaultPath());
         txtAutoUnsealStatus.Text = hasUnseal
@@ -2173,6 +2239,188 @@ public partial class MainWindow : Window
 
         btnEnableAutoUnseal.IsEnabled = !hasUnseal;
         btnRevokeAutoUnseal.IsEnabled = hasUnseal;
+    }
+
+    private string? ResolveServiceExecutablePath()
+    {
+        var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+        var candidates = new[]
+        {
+            Path.Combine(baseDir, "Service", "Arca.Service.exe"),
+            Path.Combine(baseDir, "Arca.Service.exe"),
+            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "Arca.Service", "bin", "Release", "net10.0", "Arca.Service.exe")),
+            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "Arca.Service", "bin", "Debug", "net10.0", "Arca.Service.exe"))
+        };
+
+        foreach (var path in candidates)
+        {
+            if (File.Exists(path))
+                return path;
+        }
+
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Seleccionar Arca.Service.exe",
+            Filter = "Arca.Service.exe|Arca.Service.exe|Ejecutables (*.exe)|*.exe"
+        };
+
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
+    private static async Task<(bool Success, string? Error)> RunElevatedAsync(string fileName, string arguments)
+    {
+        try
+        {
+            var isAdmin = new System.Security.Principal.WindowsPrincipal(
+                System.Security.Principal.WindowsIdentity.GetCurrent())
+                .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = fileName,
+                Arguments = arguments,
+                UseShellExecute = true,
+                WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
+                Verb = isAdmin ? "" : "runas"
+            };
+
+            using var proc = System.Diagnostics.Process.Start(psi);
+            if (proc == null)
+                return (false, "No se pudo iniciar el proceso de administración del servicio.");
+
+            await proc.WaitForExitAsync();
+            return proc.ExitCode == 0
+                ? (true, null)
+                : (false, $"El comando finalizó con código {proc.ExitCode}.");
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            return (false, "Operación cancelada por el usuario (UAC).");
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
+        }
+    }
+
+    private async void InstallService_Click(object sender, RoutedEventArgs e)
+    {
+        var serviceExe = ResolveServiceExecutablePath();
+        if (string.IsNullOrWhiteSpace(serviceExe))
+            return;
+
+        var vaultDir = string.IsNullOrWhiteSpace(txtServiceVaultDir.Text)
+            ? (Path.GetDirectoryName(_vaultRepository.GetVaultPath()) ?? ArcaConstants.GetSharedServiceDataDirectory())
+            : txtServiceVaultDir.Text.Trim();
+
+        var startupMode = (cmbServiceStartupMode.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag?.ToString() ?? "auto";
+        var scStart = startupMode switch
+        {
+            "delayed-auto" => "delayed-auto",
+            "demand" => "demand",
+            _ => "auto"
+        };
+
+        var escapedExe = serviceExe.Replace("'", "''");
+        var escapedDir = vaultDir.Replace("'", "''");
+        var svcName = ArcaConstants.WindowsServiceName;
+
+        var script =
+            $"New-Item -ItemType Directory -Path '{escapedDir}' -Force | Out-Null; " +
+            $"$bin = '\"' + '{escapedExe}' + '\" --Arca:VaultDirectory=\"' + '{escapedDir}' + '\"'; " +
+            $"sc.exe create '{svcName}' binPath= $bin start= {scStart} DisplayName= 'Arca.NET Vault Service' | Out-Null; " +
+            $"sc.exe description '{svcName}' 'Servicio 24/7 de Arca.NET para secretos locales via Named Pipes.' | Out-Null; " +
+            $"sc.exe failure '{svcName}' reset= 86400 actions= restart/5000/restart/15000/restart/30000 | Out-Null; " +
+            $"Start-Service -Name '{svcName}' -ErrorAction SilentlyContinue";
+
+        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        var (ok, err) = await RunElevatedAsync("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -EncodedCommand {encoded}");
+
+        await Task.Delay(600);
+        RefreshServiceStatusUi();
+        ApplyEmbeddedServerPolicy(_settingsService.Current);
+        UpdateStatusBar();
+
+        if (ok)
+        {
+            NotificationService.ShowSuccess("Servicio Instalado", "ArcaVaultService instalado e iniciado correctamente.", 4);
+        }
+        else
+        {
+            NotificationService.ShowWarning("Instalación del Servicio", err ?? "No se pudo completar la instalación.");
+        }
+    }
+
+    private async void StartService_Click(object sender, RoutedEventArgs e)
+    {
+        var (ok, err) = await RunElevatedAsync("sc.exe", $"start \"{ArcaConstants.WindowsServiceName}\"");
+        await Task.Delay(700);
+        RefreshServiceStatusUi();
+        ApplyEmbeddedServerPolicy(_settingsService.Current);
+        UpdateStatusBar();
+
+        if (ok) NotificationService.ShowSuccess("Servicio Iniciado", "ArcaVaultService está activo en arca-vault-service.", 3);
+        else NotificationService.ShowWarning("Iniciar Servicio", err ?? "No se pudo iniciar el servicio.");
+    }
+
+    private async void StopService_Click(object sender, RoutedEventArgs e)
+    {
+        var (ok, err) = await RunElevatedAsync("sc.exe", $"stop \"{ArcaConstants.WindowsServiceName}\"");
+        await Task.Delay(700);
+        RefreshServiceStatusUi();
+        ApplyEmbeddedServerPolicy(_settingsService.Current);
+        UpdateStatusBar();
+
+        if (ok) NotificationService.ShowSuccess("Servicio Detenido", "ArcaVaultService detenido. Ahora puedes actualizar binarios con seguridad.", 4);
+        else NotificationService.ShowWarning("Detener Servicio", err ?? "No se pudo detener el servicio.");
+    }
+
+    private async void RestartService_Click(object sender, RoutedEventArgs e)
+    {
+        var script = $"Restart-Service -Name '{ArcaConstants.WindowsServiceName}' -Force";
+        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        var (ok, err) = await RunElevatedAsync("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -EncodedCommand {encoded}");
+
+        await Task.Delay(800);
+        RefreshServiceStatusUi();
+        ApplyEmbeddedServerPolicy(_settingsService.Current);
+        UpdateStatusBar();
+
+        if (ok) NotificationService.ShowSuccess("Servicio Reiniciado", "ArcaVaultService reiniciado correctamente.", 3);
+        else NotificationService.ShowWarning("Reiniciar Servicio", err ?? "No se pudo reiniciar el servicio.");
+    }
+
+    private async void UninstallService_Click(object sender, RoutedEventArgs e)
+    {
+        var confirmed = await DialogService.ConfirmDangerousAsync(
+            "Quitar Servicio de Windows",
+            "¿Deseas detener y desinstalar ArcaVaultService?\n\nTus archivos del baúl (vault.vlt y vault.keys) NO serán eliminados.",
+            "Quitar Servicio",
+            "Cancelar");
+
+        if (!confirmed) return;
+
+        var svcName = ArcaConstants.WindowsServiceName;
+        var script =
+            $"Stop-Service -Name '{svcName}' -Force -ErrorAction SilentlyContinue; " +
+            $"Start-Sleep -Milliseconds 600; " +
+            $"sc.exe delete '{svcName}' | Out-Null";
+        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        var (ok, err) = await RunElevatedAsync("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -EncodedCommand {encoded}");
+
+        await Task.Delay(800);
+        RefreshServiceStatusUi();
+        ApplyEmbeddedServerPolicy(_settingsService.Current);
+        UpdateStatusBar();
+
+        if (ok)
+        {
+            NotificationService.ShowSuccess("Servicio Eliminado", "ArcaVaultService fue desinstalado. El baúl permanece intacto y disponible en la app.", 5);
+        }
+        else
+        {
+            NotificationService.ShowWarning("Quitar Servicio", err ?? "No se pudo desinstalar el servicio.");
+        }
     }
 
     private static string QueryWindowsServiceState(string serviceName)
