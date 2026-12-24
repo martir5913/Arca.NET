@@ -1,13 +1,10 @@
-using System.Security.Cryptography;
 using Arca.Core.Interfaces;
 using Konscious.Security.Cryptography;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Arca.Infrastructure.Security;
 
-/// <summary>
-/// Implementación de derivación de claves usando Argon2id.
-/// Parámetros recomendados por OWASP para alta seguridad.
-/// </summary>
 public sealed class KeyDerivationService : IKeyDerivationService
 {
     private const int SaltSize = 16;        // 128 bits
@@ -21,15 +18,23 @@ public sealed class KeyDerivationService : IKeyDerivationService
         ArgumentException.ThrowIfNullOrWhiteSpace(password);
         ArgumentNullException.ThrowIfNull(salt);
 
-        using var argon2 = new Argon2id(System.Text.Encoding.UTF8.GetBytes(password))
+        var passwordBytes = Encoding.UTF8.GetBytes(password);
+        try
         {
-            Salt = salt,
-            DegreeOfParallelism = DegreeOfParallelism,
-            MemorySize = MemorySize,
-            Iterations = Iterations
-        };
+            using var argon2 = new Argon2id(passwordBytes)
+            {
+                Salt = salt,
+                DegreeOfParallelism = DegreeOfParallelism,
+                MemorySize = MemorySize,
+                Iterations = Iterations
+            };
 
-        return argon2.GetBytes(KeySize);
+            return argon2.GetBytes(KeySize);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(passwordBytes);
+        }
     }
 
     public byte[] GenerateSalt()
@@ -42,6 +47,28 @@ public sealed class KeyDerivationService : IKeyDerivationService
     public bool VerifyKey(string password, byte[] salt, byte[] expectedKey)
     {
         var derivedKey = DeriveKey(password, salt);
-        return CryptographicOperations.FixedTimeEquals(derivedKey, expectedKey);
+        try
+        {
+            return CryptographicOperations.FixedTimeEquals(derivedKey, expectedKey);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(derivedKey);
+        }
+    }
+
+    /// <summary>
+    /// Deriva una sub-clave independiente con separaciÃ³n de dominio mediante HKDF-SHA256.
+    /// </summary>
+    public static byte[] DeriveSubKey(byte[] masterKey, string purpose)
+    {
+        ArgumentNullException.ThrowIfNull(masterKey);
+        ArgumentException.ThrowIfNullOrWhiteSpace(purpose);
+
+        return HKDF.DeriveKey(
+            HashAlgorithmName.SHA256,
+            ikm: masterKey,
+            outputLength: KeySize,
+            info: Encoding.UTF8.GetBytes(purpose));
     }
 }

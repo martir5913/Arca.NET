@@ -5,4 +5,6 @@
   <Project Path="Arca.Infrastructure/Arca.Infrastructure.csproj" />
   <Project Path="Arca.NET/Arca.NET.csproj" />
   <Project Path="Arca.SDK/Arca.SDK.csproj" />
+  <Project Path="Arca.Security.Tests/Arca.Security.Tests.csproj" />
+  <Project Path="Arca.Service/Arca.Service.csproj" />
 </Solution>

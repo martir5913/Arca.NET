@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Description>Servicio de Windows 24/7 para Arca.NET Vault sobre Windows Named Pipes con DPAPI Auto-Unseal y recarga en caliente.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="9.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="9.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Arca.Core\Arca.Core.csproj" />
+    <ProjectReference Include="..\Arca.Infrastructure\Arca.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

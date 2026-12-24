@@ -1,4 +1,4 @@
-﻿using Arca.NET.Services;
+using Arca.NET.Services;
 using Arca.NET.Views;
 using System.Windows;
 using Application = System.Windows.Application;
@@ -7,6 +7,7 @@ namespace Arca.NET;
 
 public partial class App : Application
 {
+    private static Mutex? _instanceMutex;
     private TrayIconService? _trayIcon;
     private LoginWindow? _loginWindow;
     private MainWindow? _mainWindow;
@@ -17,7 +18,37 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        var settingsService = new Arca.Core.Services.SettingsService();
+
+        var mutexName = settingsService.Current.SingleServerInstancePerMachine
+            ? @"Global\ArcaNET_Server"
+            : $@"Local\ArcaNET_{Environment.UserName.ToLowerInvariant()}";
+        _instanceMutex = new Mutex(true, mutexName, out bool isNewInstance);
+
+        if (!isNewInstance)
+        {
+            var scopeMessage = settingsService.Current.SingleServerInstancePerMachine
+                ? "Arca.NET ya se encuentra en ejecución en este servidor (modo instancia única por máquina)."
+                : $"Arca.NET ya se encuentra en ejecución para el usuario '{Environment.UserName}'.\n\nRevisa el icono en la bandeja del sistema (junto al reloj).";
+
+            System.Windows.MessageBox.Show(
+                scopeMessage,
+                "Arca.NET",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+
+            Shutdown();
+            return;
+        }
+
         base.OnStartup(e);
+
+        // Inicializar idioma según configuración
+        try
+        {
+            LocalizationService.SetLanguage(settingsService.Current.Language);
+        }
+        catch { }
 
         // Inicializar el icono de la bandeja del sistema
         _trayIcon = new TrayIconService();
@@ -26,21 +57,53 @@ public partial class App : Application
         _trayIcon.ExitRequested += OnExitRequested;
         _trayIcon.Show();
 
+        // Validar si se abrió un archivo .vlt por línea de comandos
+        string? initialVaultPath = null;
+        if (e.Args.Length > 0 && !string.IsNullOrWhiteSpace(e.Args[0]))
+        {
+            var candidate = e.Args[0].Trim();
+            if (System.IO.Path.GetExtension(candidate).Equals(".vlt", StringComparison.OrdinalIgnoreCase) &&
+                System.IO.File.Exists(candidate))
+            {
+                initialVaultPath = System.IO.Path.GetFullPath(candidate);
+            }
+        }
+
         // Mostrar ventana de login
-        ShowLoginWindow();
+        if (initialVaultPath != null)
+        {
+            OpenVaultFromPath(initialVaultPath);
+        }
+        else
+        {
+            ShowLoginWindow();
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
         _trayIcon?.Dispose();
+
+        if (_instanceMutex != null)
+        {
+            try
+            {
+                _instanceMutex.ReleaseMutex();
+            }
+            catch { }
+            _instanceMutex.Dispose();
+            _instanceMutex = null;
+        }
+
         base.OnExit(e);
     }
 
     public void ShowLoginWindow()
     {
-        // Cerrar MainWindow si está abierta
+        // Cerrar MainWindow realmente (desuscribiendo OnMainWindowClosing para que OnClosed detenga el servidor y limpie memoria)
         if (_mainWindow != null)
         {
+            _mainWindow.Closing -= OnMainWindowClosing;
             _mainWindow.Close();
             _mainWindow = null;
         }
@@ -146,6 +209,20 @@ public partial class App : Application
 
     private void OnExitRequested(object? sender, EventArgs e)
     {
+        if (_mainWindow != null)
+        {
+            _mainWindow.Closing -= OnMainWindowClosing;
+            _mainWindow.Close();
+            _mainWindow = null;
+        }
+
+        if (_loginWindow != null)
+        {
+            _loginWindow.Closing -= OnLoginWindowClosing;
+            _loginWindow.Close();
+            _loginWindow = null;
+        }
+
         _trayIcon?.Hide();
         Shutdown();
     }

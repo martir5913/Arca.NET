@@ -1,30 +1,20 @@
+using Arca.Core.Common;
 using System.Diagnostics;
 using System.IO;
-using System.IO.Pipes;
-using Arca.Core.Common;
 using SecretEntry = Arca.Core.Entities.SecretEntry;
 
 namespace Arca.NET.Services;
 
-/// <summary>
-/// Servicio para comunicarse con el Daemon y sincronizar el estado del vault.
-/// </summary>
 public sealed class DaemonSyncService : IDisposable
 {
     private bool _disposed;
 
-    /// <summary>
-    /// Verifica si el Daemon está corriendo.
-    /// </summary>
     public bool IsDaemonRunning()
     {
         var processes = Process.GetProcessesByName(ArcaConstants.DaemonProcessName);
         return processes.Length > 0;
     }
 
-    /// <summary>
-    /// Intenta iniciar el Daemon si no está corriendo.
-    /// </summary>
     public bool TryStartDaemon()
     {
         if (IsDaemonRunning())
@@ -45,10 +35,9 @@ public sealed class DaemonSyncService : IDisposable
             };
 
             Process.Start(startInfo);
-            
-            // Esperar un poco para que inicie
+
             Thread.Sleep(1000);
-            
+
             return IsDaemonRunning();
         }
         catch
@@ -57,26 +46,13 @@ public sealed class DaemonSyncService : IDisposable
         }
     }
 
-    /// <summary>
-    /// Notifica al Daemon que el vault fue desbloqueado.
-    /// </summary>
     public async Task NotifyUnlockAsync(byte[] derivedKey, IEnumerable<SecretEntry> secrets, string vaultPath)
     {
-        // El Daemon necesita recibir los secretos descifrados para servirlos
-        // Por ahora, la UI actúa como el "desbloqueador" y el Daemon sirve los datos
-        
-        // TODO: Implementar comunicación bidireccional más segura
-        // Por ahora, el estado se maneja localmente en la UI
-        // y el Daemon se sincroniza cuando la UI está activa
         await Task.CompletedTask;
     }
 
-    /// <summary>
-    /// Notifica al Daemon que el vault fue bloqueado.
-    /// </summary>
     public async Task NotifyLockAsync()
     {
-        // TODO: Implementar notificación de bloqueo
         await Task.CompletedTask;
     }
 
@@ -84,7 +60,7 @@ public sealed class DaemonSyncService : IDisposable
     {
         var baseDir = AppDomain.CurrentDomain.BaseDirectory;
         var daemonPath = Path.Combine(baseDir, "..", "Arca.Daemon", $"{ArcaConstants.DaemonProcessName}.exe");
-        
+
         if (File.Exists(daemonPath))
             return Path.GetFullPath(daemonPath);
 

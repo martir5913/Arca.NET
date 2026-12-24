@@ -1,18 +1,17 @@
-using System.Security.Cryptography;
 using Arca.Core.Interfaces;
+using System.Security.Cryptography;
 
 namespace Arca.Infrastructure.Security;
 
-/// <summary>
-/// Implementación de cifrado AES-256-GCM (Autenticado).
-/// El formato del ciphertext es: [Nonce (12 bytes)][Tag (16 bytes)][CiphertextData]
-/// </summary>
 public sealed class AesGcmService : IAesGcmService
 {
     private const int NonceSize = 12; // 96 bits recomendado para GCM
-    private const int TagSize = 16;   // 128 bits para máxima seguridad
+    private const int TagSize = 16;   // 128 bits para mÃ¡xima seguridad
 
     public byte[] Encrypt(byte[] plaintext, byte[] key)
+        => Encrypt(plaintext, key, associatedData: null);
+
+    public byte[] Encrypt(byte[] plaintext, byte[] key, byte[]? associatedData)
     {
         ArgumentNullException.ThrowIfNull(plaintext);
         ArgumentNullException.ThrowIfNull(key);
@@ -27,7 +26,7 @@ public sealed class AesGcmService : IAesGcmService
         var tag = new byte[TagSize];
 
         using var aes = new AesGcm(key, TagSize);
-        aes.Encrypt(nonce, plaintext, ciphertext, tag);
+        aes.Encrypt(nonce, plaintext, ciphertext, tag, associatedData);
 
         // Formato: [Nonce][Tag][Ciphertext]
         var result = new byte[NonceSize + TagSize + ciphertext.Length];
@@ -39,6 +38,9 @@ public sealed class AesGcmService : IAesGcmService
     }
 
     public byte[] Decrypt(byte[] ciphertext, byte[] key)
+        => Decrypt(ciphertext, key, associatedData: null);
+
+    public byte[] Decrypt(byte[] ciphertext, byte[] key, byte[]? associatedData)
     {
         ArgumentNullException.ThrowIfNull(ciphertext);
         ArgumentNullException.ThrowIfNull(key);
@@ -59,9 +61,16 @@ public sealed class AesGcmService : IAesGcmService
 
         var plaintext = new byte[encryptedData.Length];
 
-        using var aes = new AesGcm(key, TagSize);
-        aes.Decrypt(nonce, encryptedData, tag, plaintext);
-
-        return plaintext;
+        try
+        {
+            using var aes = new AesGcm(key, TagSize);
+            aes.Decrypt(nonce, encryptedData, tag, plaintext, associatedData);
+            return plaintext;
+        }
+        catch
+        {
+            CryptographicOperations.ZeroMemory(plaintext);
+            throw;
+        }
     }
 }

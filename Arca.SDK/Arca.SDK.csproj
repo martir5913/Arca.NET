@@ -1,32 +1,29 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <!-- Configuración básica -->
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net48</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
-    
-    <!-- Información del paquete NuGet -->
+
+    <!-- Información del paquete NuGet (hereda Version/AssemblyVersion/FileVersion desde Directory.Build.props) -->
     <PackageId>Arca.SDK</PackageId>
-    <Version>1.0.0</Version>
-    <Authors>Martir_Dev</Authors>
-    <Company>Develop Martir</Company>
-    <Description>SDK para acceder a credenciales almacenadas en Arca Vault de forma segura y rápida. Proporciona comunicación via Named Pipes con latencia menor a 1ms.</Description>
-    <PackageTags>vault;secrets;credentials;security;named-pipes;grpc</PackageTags>
+    <Description>SDK oficial de alto rendimiento para acceder a credenciales y secretos almacenados en Arca Vault de forma local y segura mediante Windows Named Pipes (&lt;1ms de latencia).</Description>
+    <PackageTags>vault;secrets;credentials;security;named-pipes;local-vault;air-gapped</PackageTags>
     <PackageProjectUrl>https://github.com/martir5913/Arca.NET</PackageProjectUrl>
     <RepositoryUrl>https://github.com/martir5913/Arca.NET</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <Copyright>Copyright (c) 2025 Develop Martir. All rights reserved.</Copyright>
-    <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
-    
+    <Copyright>Copyright (c) 2026 Ing. Fredy Martir. All rights reserved.</Copyright>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+
     <!-- Generar paquete NuGet al compilar en Release -->
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-    
+
     <!-- Documentación XML -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
@@ -35,16 +32,10 @@
 
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="\" />
-    <None Include="..\LICENSE" Pack="true" PackagePath="\" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Grpc.Net.Client" Version="2.67.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="9.0.0" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\Arca.Core\Arca.Core.csproj" />
   </ItemGroup>
 
 </Project>
