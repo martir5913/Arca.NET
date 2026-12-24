@@ -475,7 +475,7 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="🔐" FontSize="24" VerticalAlignment="Center"/>
+                    <TextBlock Text="🔐" FontSize="24" Foreground="#4ecdc4" VerticalAlignment="Center"/>
                     <TextBlock Text="ARCA" FontSize="22" FontWeight="Bold" Foreground="#e94560"
                                Margin="10,0,0,0" VerticalAlignment="Center"/>
                     <TextBlock Text="{DynamicResource Header_Tagline}" FontSize="13" Foreground="#8e9bb0"
@@ -665,7 +665,7 @@
                 <Border x:Name="pnlEmptyFolderState" Grid.Row="1" Background="#16213e" CornerRadius="8" Padding="30" 
                         BorderBrush="#0f3460" BorderThickness="1" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center">
                     <StackPanel HorizontalAlignment="Center">
-                        <TextBlock Text="📂" FontSize="40" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                        <TextBlock Text="📂" FontSize="40" Foreground="#4ecdc4" HorizontalAlignment="Center" Margin="0,0,0,10"/>
                         <TextBlock Text="{DynamicResource Folder_Empty_Title}" FontSize="16" FontWeight="Bold" Foreground="#e8e8e8" HorizontalAlignment="Center"/>
                         <TextBlock Text="{DynamicResource Folder_Empty_Subtitle}" FontSize="12" Foreground="#8e9bb0" HorizontalAlignment="Center" Margin="0,5,0,20"/>
                         <Button Content="{DynamicResource Btn_AddSecretHere}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center" Click="AddSecretToCurrentFolder_Click"/>
@@ -2075,7 +2075,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                <TextBlock Text="🔐" FontSize="24" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBlock Text="🔐" FontSize="24" Foreground="#4ecdc4" VerticalAlignment="Center" Margin="0,0,10,0"/>
                                 <TextBlock Text="ARCA.NET" FontWeight="Bold" FontSize="20" Foreground="#e94560" VerticalAlignment="Center"/>
                                 <Border Background="#0f3460" CornerRadius="4" Padding="6,2" Margin="10,0,0,0" VerticalAlignment="Center">
                                     <TextBlock x:Name="txtAboutVersion" FontSize="11" Foreground="#4ecdc4" FontWeight="Bold"/>

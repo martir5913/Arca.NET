@@ -94,6 +94,7 @@
             <!-- Logo/Title -->
             <TextBlock Text="🔐"
                        FontSize="56"
+                       Foreground="#4ecdc4"
                        HorizontalAlignment="Center"
                        Margin="0,0,0,5"/>
 
@@ -181,6 +182,7 @@
 
             <TextBlock Text="🆕"
                        FontSize="48"
+                       Foreground="#4ecdc4"
                        HorizontalAlignment="Center"
                        Margin="0,0,0,10"/>
 
@@ -266,7 +268,7 @@
                 Background="#CC1a1a2e"
                 Visibility="Collapsed">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                <TextBlock Text="⏳" FontSize="32" HorizontalAlignment="Center"/>
+                <TextBlock Text="⏳" FontSize="32" Foreground="#4ecdc4" HorizontalAlignment="Center"/>
                 <TextBlock x:Name="LoadingText"
                            Text="{DynamicResource Login_Processing}"
                            Foreground="#aaa"
