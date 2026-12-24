@@ -2,6 +2,7 @@ using Arca.Core.Entities;
 using Arca.Core.Interfaces;
 using Arca.Core.Security;
 using Arca.Core.Services;
+using Arca.Infrastructure.Ipc;
 using Arca.NET.Controls;
 using Arca.NET.Models;
 using Arca.NET.Services;
@@ -13,6 +14,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Application = System.Windows.Application;
 using Button = System.Windows.Controls.Button;
 using Clipboard = System.Windows.Clipboard;
@@ -25,7 +27,7 @@ public partial class MainWindow : Window
     private readonly IVaultRepository _vaultRepository;
     private readonly IAesGcmService _aesGcmService;
     private readonly IKeyDerivationService _keyDerivationService;
-    private readonly EmbeddedSecretServer _secretServer;
+    private EmbeddedSecretServer _secretServer;
     private readonly VaultExportService _exportService = new();
     private readonly AutoBackupService _autoBackupService = new();
     private readonly SettingsService _settingsService = new();
@@ -38,6 +40,11 @@ public partial class MainWindow : Window
     private bool _isTreeExpanded = true;
 
     private readonly HashSet<string> _knownFolders = new(StringComparer.OrdinalIgnoreCase);
+    private readonly DispatcherTimer _apiKeyFlushTimer;
+    private volatile bool _apiKeysLastUsedDirty;
+    private bool _keyZeroed;
+    private CancellationTokenSource? _clipboardClearCts;
+    private string? _lastCopiedSecret;
     private SecretEntry? _editingSecret;
     private SecretEntry? _movingSecret;
     private string? _currentFolderKey; // null = Todos, "" = Sin carpeta, "Nombre" = Carpeta especifica
@@ -62,12 +69,53 @@ public partial class MainWindow : Window
         _vaultRepository = vaultRepository;
         _aesGcmService = aesGcmService;
         _keyDerivationService = keyDerivationService;
-        _secretServer = new EmbeddedSecretServer();
 
-        _secretServer.ApiKeyUsed += OnApiKeyUsed;
+        var settings = _settingsService.Current;
+        _secretServer = CreateSecretServer(settings);
+
+        // Flush periódico de LastUsedAt (evita sobrescribir vault.keys en cada petición SDK)
+        _apiKeyFlushTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+        _apiKeyFlushTimer.Tick += async (_, _) => await FlushDirtyApiKeysAsync();
+        _apiKeyFlushTimer.Start();
 
         Loaded += MainWindow_Loaded;
         StateChanged += MainWindow_StateChanged;
+    }
+
+    private EmbeddedSecretServer CreateSecretServer(AppSettings settings)
+    {
+        var server = new EmbeddedSecretServer(options: new PipeServerOptions
+        {
+            RequireAuthentication = true, // Fail-Closed estricto siempre
+            AllowIisUsers = settings.AllowIisUsersOnPipe,
+            AdditionalAllowedAccounts = new List<string>(settings.AdditionalAllowedPipeAccounts ?? []),
+            AuditLoggingEnabled = settings.AuditLoggingEnabled,
+            AuditRetentionDays = settings.AuditRetentionDays
+        });
+
+        server.ApiKeyUsed += OnApiKeyUsed;
+        return server;
+    }
+
+    private void ReloadSecretServer(AppSettings settings)
+    {
+        var wasRunning = _secretServer.IsRunning;
+
+        _secretServer.ApiKeyUsed -= OnApiKeyUsed;
+        _secretServer.Stop();
+        _secretServer.Dispose();
+
+        _secretServer = CreateSecretServer(settings);
+        _secretServer.UpdateSecrets(_secrets);
+        _secretServer.UpdateApiKeys(_apiKeys);
+        _secretServer.RequireAuthentication = true;
+
+        if (wasRunning)
+        {
+            _secretServer.Start();
+        }
+
+        UpdateStatusBar();
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -77,12 +125,22 @@ public partial class MainWindow : Window
 
         LoadKnownFolders();
         await LoadSecretsAsync();
-        await LoadApiKeysAsync();
+        var apiKeysLoaded = await LoadApiKeysAsync();
 
         _secretServer.UpdateSecrets(_secrets);
         _secretServer.UpdateApiKeys(_apiKeys);
-        _secretServer.RequireAuthentication = _apiKeys.Count > 0;
-        _secretServer.Start();
+        _secretServer.RequireAuthentication = true; // Nunca abrir en modo fail-open automáticamente
+
+        if (apiKeysLoaded)
+        {
+            _secretServer.Start();
+        }
+        else
+        {
+            NotificationService.ShowError(
+                "Error Crítico de Seguridad",
+                "No se pudo descifrar vault.keys. El servidor IPC permaneció detenido en modo seguro (Fail-Closed).");
+        }
 
         UpdateStatusBar();
     }
@@ -100,8 +158,37 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _apiKeyFlushTimer.Stop();
+        _clipboardClearCts?.Cancel();
+        _clipboardClearCts?.Dispose();
+        _clipboardClearCts = null;
+        _lastCopiedSecret = null;
+
+        // Persistir LastUsedAt pendiente antes de limpiar la clave derivada
+        if (_apiKeysLastUsedDirty && !_keyZeroed)
+        {
+            try
+            {
+                _apiKeysLastUsedDirty = false;
+                _vaultRepository.SaveApiKeysAsync(_apiKeys, _derivedKey).GetAwaiter().GetResult();
+            }
+            catch { }
+        }
+
         _secretServer.Stop();
         _secretServer.Dispose();
+        _autoBackupService.Dispose();
+
+        _secrets.Clear();
+        _apiKeys.Clear();
+        _displaySecrets.Clear();
+
+        if (!_keyZeroed)
+        {
+            CryptographicOperations.ZeroMemory(_derivedKey);
+            _keyZeroed = true;
+        }
+
         base.OnClosed(e);
     }
 
@@ -111,25 +198,41 @@ public partial class MainWindow : Window
         var baseStatus = LocalizationService.GetString("Status_VaultActive", "Baúl activo - Servidor SDK listo");
         txtStatus.Text = $"{baseStatus} {authStatus}";
 
-        if (!_secretServer.RequireAuthentication && _apiKeys.Count == 0)
+        if (_apiKeys.Count == 0)
         {
-            var noKeys = LocalizationService.GetString("Status_NoApiKeys", "(Sin API Keys - Acceso libre)");
+            var noKeys = LocalizationService.GetString("Status_NoApiKeys", "(Sin API Keys - Crea una para autorizar apps)");
             txtStatus.Text += $" {noKeys}";
         }
     }
 
-    private async void OnApiKeyUsed(object? sender, string keyHash)
+    private void OnApiKeyUsed(object? sender, string keyHash)
     {
-        await Dispatcher.InvokeAsync(async () =>
+        _ = Dispatcher.InvokeAsync(() =>
         {
             var apiKey = _apiKeys.FirstOrDefault(k => k.KeyHash == keyHash);
             if (apiKey != null)
             {
                 var index = _apiKeys.IndexOf(apiKey);
                 _apiKeys[index] = apiKey with { LastUsedAt = DateTime.Now };
-                await SaveApiKeysAsync();
+                _apiKeysLastUsedDirty = true;
             }
         });
+    }
+
+    private async Task FlushDirtyApiKeysAsync()
+    {
+        if (!_apiKeysLastUsedDirty || _keyZeroed)
+            return;
+
+        _apiKeysLastUsedDirty = false;
+        try
+        {
+            await _vaultRepository.SaveApiKeysAsync(_apiKeys, _derivedKey);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] Deferred API key flush error: {ex.Message}");
+        }
     }
 
     #region Known Folders Persistence
@@ -208,7 +311,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task LoadApiKeysAsync()
+    private async Task<bool> LoadApiKeysAsync()
     {
         try
         {
@@ -217,10 +320,12 @@ public partial class MainWindow : Window
 
             _secretServer.UpdateApiKeys(_apiKeys);
             UpdateStatusBar();
+            return true;
         }
         catch (Exception ex)
         {
             NotificationService.ShowError("Error", $"Error loading API keys: {ex.Message}");
+            return false;
         }
     }
 
@@ -677,8 +782,59 @@ public partial class MainWindow : Window
     {
         if (sender is Button { Tag: string value })
         {
-            Clipboard.SetText(value);
-            NotificationService.ShowSuccess("Copiado", "Valor copiado al portapapeles.", 2);
+            CopySensitiveToClipboard(value, "Valor copiado al portapapeles (se limpiará automáticamente).");
+        }
+    }
+
+    private void CopySensitiveToClipboard(string value, string message)
+    {
+        try
+        {
+            var dataObject = new System.Windows.DataObject();
+            dataObject.SetText(value);
+            // Excluir del historial del portapapeles de Windows (Win+V) y de la sincronización en la nube
+            dataObject.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream(BitConverter.GetBytes(1)));
+            dataObject.SetData("CanIncludeInClipboardHistory", new MemoryStream(BitConverter.GetBytes(0)));
+            dataObject.SetData("CanUploadToCloudClipboard", new MemoryStream(BitConverter.GetBytes(0)));
+
+            Clipboard.SetDataObject(dataObject, copy: true);
+            _lastCopiedSecret = value;
+
+            NotificationService.ShowSuccess("Copiado", message, 2);
+
+            var clearSeconds = _settingsService.Current.ClipboardClearSeconds;
+            if (clearSeconds > 0)
+            {
+                _clipboardClearCts?.Cancel();
+                _clipboardClearCts?.Dispose();
+                _clipboardClearCts = new CancellationTokenSource();
+                var token = _clipboardClearCts.Token;
+
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(clearSeconds), token);
+                        await Dispatcher.InvokeAsync(() =>
+                        {
+                            try
+                            {
+                                if (Clipboard.ContainsText() && Clipboard.GetText() == _lastCopiedSecret)
+                                {
+                                    Clipboard.Clear();
+                                }
+                            }
+                            catch { }
+                            _lastCopiedSecret = null;
+                        });
+                    }
+                    catch (TaskCanceledException) { }
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            NotificationService.ShowError("Error", $"No se pudo copiar al portapapeles: {ex.Message}");
         }
     }
 
@@ -710,11 +866,10 @@ public partial class MainWindow : Window
     private void GeneratePassword_Click(object sender, RoutedEventArgs e)
     {
         const string validChars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*+=-";
-        var bytes = RandomNumberGenerator.GetBytes(24);
         var sb = new StringBuilder(24);
-        foreach (var b in bytes)
+        for (int i = 0; i < 24; i++)
         {
-            sb.Append(validChars[b % validChars.Length]);
+            sb.Append(validChars[RandomNumberGenerator.GetInt32(validChars.Length)]);
         }
         txtSecretValue.Text = sb.ToString();
         NotificationService.ShowSuccess("Generado", "Contraseña segura generada.", 2);
@@ -839,6 +994,7 @@ public partial class MainWindow : Window
         pnlGeneratedKey.Visibility = Visibility.Collapsed;
         txtNewKeyName.Text = "";
         txtSecretFilter.Text = "";
+        txtAllowedWindowsUsers.Text = "";
         rbFullAccess.IsChecked = true;
         chkCanList.IsChecked = true;
         pnlSecretsSelection.Visibility = Visibility.Collapsed;
@@ -989,11 +1145,15 @@ public partial class MainWindow : Window
             if (apiKey == null) return;
 
             var permissions = apiKey.Permissions;
+            var windowsAccounts = permissions.AllowedWindowsUsers is { Count: > 0 }
+                ? string.Join(", ", permissions.AllowedWindowsUsers)
+                : "(cualquier cuenta autorizada en el pipe)";
+
             string message;
 
             if (permissions.Level == AccessLevel.Full)
             {
-                message = "Nivel: Acceso Total\n\nPuede acceder a TODOS los secretos y proyectos del baúl.";
+                message = $"Nivel: Acceso Total\nCuentas Windows/IIS: {windowsAccounts}\n\nPuede acceder a TODOS los secretos y proyectos del baúl.";
                 NotificationService.ShowInfo($"API Key: {apiKey.Name}", message, 8);
             }
             else
@@ -1007,7 +1167,7 @@ public partial class MainWindow : Window
                     ? string.Join(", ", permissions.AllowedSecrets.Take(6)) + (secretsCount > 6 ? $" (+{secretsCount - 6} más)" : "")
                     : "(ninguno)";
 
-                message = $"Nivel: Restringido\nCarpetas/Proyectos: {prefixes}\nSecretos Individuales ({secretsCount}): {secretsList}\nListar: {(permissions.CanList ? "Sí" : "No")}";
+                message = $"Nivel: Restringido\nCarpetas/Proyectos: {prefixes}\nSecretos Individuales ({secretsCount}): {secretsList}\nCuentas Windows/IIS: {windowsAccounts}\nListar: {(permissions.CanList ? "Sí" : "No")}";
                 NotificationService.ShowInfo($"API Key: {apiKey.Name}", message, 10);
             }
         }
@@ -1049,12 +1209,15 @@ public partial class MainWindow : Window
             }
         }
 
+        var allowedWindowsUsers = ParseAccountList(txtAllowedWindowsUsers.Text);
+
         var (rawApiKey, keyHash) = ApiKeyService.GenerateApiKey();
         var permissions = new ApiKeyPermissions(
-            accessLevel, 
-            allowedSecrets.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), 
-            allowedPrefixes.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), 
-            canList);
+            accessLevel,
+            allowedSecrets.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            allowedPrefixes.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            canList,
+            allowedWindowsUsers.Count > 0 ? allowedWindowsUsers : null);
 
         var newApiKey = new ApiKeyEntry(
             Guid.NewGuid(),
@@ -1073,6 +1236,7 @@ public partial class MainWindow : Window
         pnlGeneratedKey.Visibility = Visibility.Visible;
 
         txtNewKeyName.Text = "";
+        txtAllowedWindowsUsers.Text = "";
         rbFullAccess.IsChecked = true;
 
         NotificationService.ShowSuccess("API Key Generada", $"API Key '{name}' creada con éxito.", 4);
@@ -1105,8 +1269,7 @@ public partial class MainWindow : Window
     {
         if (!string.IsNullOrEmpty(txtGeneratedKey.Text))
         {
-            Clipboard.SetText(txtGeneratedKey.Text);
-            NotificationService.ShowSuccess("Copiado", "API Key copiada al portapapeles.", 2);
+            CopySensitiveToClipboard(txtGeneratedKey.Text, "API Key copiada al portapapeles (se limpiará automáticamente).");
         }
     }
 
@@ -1166,18 +1329,19 @@ public partial class MainWindow : Window
             if (dialog.ShowDialog() == true)
             {
                 var sb = new System.Text.StringBuilder();
-                sb.AppendLine("Timestamp,ApiKeyName,ApiKeyId,Action,SecretKey,Success,ErrorMessage");
+                sb.AppendLine("Timestamp,ApiKeyName,ApiKeyId,ClientIdentity,Action,SecretKey,Success,ErrorMessage");
                 foreach (var log in logs)
                 {
                     var time = log.Timestamp.ToString("yyyy-MM-dd HH:mm:ss");
-                    var name = $"\"{(log.ApiKeyName ?? "").Replace("\"", "\"\"")}\"";
-                    var id = log.ApiKeyId;
-                    var action = log.Action;
-                    var secret = string.IsNullOrEmpty(log.SecretKey) ? "" : $"\"{log.SecretKey.Replace("\"", "\"\"")}\"";
+                    var name = SanitizeCsvCell(log.ApiKeyName);
+                    var id = SanitizeCsvCell(log.ApiKeyId);
+                    var client = SanitizeCsvCell(log.ClientIdentity);
+                    var action = SanitizeCsvCell(log.Action);
+                    var secret = SanitizeCsvCell(log.SecretKey);
                     var success = log.Success ? "OK" : "FAILED";
-                    var error = string.IsNullOrEmpty(log.ErrorMessage) ? "" : $"\"{log.ErrorMessage.Replace("\"", "\"\"")}\"";
+                    var error = SanitizeCsvCell(log.ErrorMessage);
 
-                    sb.AppendLine($"{time},{name},{id},{action},{secret},{success},{error}");
+                    sb.AppendLine($"{time},{name},{id},{client},{action},{secret},{success},{error}");
                 }
 
                 await System.IO.File.WriteAllTextAsync(dialog.FileName, sb.ToString(), System.Text.Encoding.UTF8);
@@ -1188,6 +1352,21 @@ public partial class MainWindow : Window
         {
             NotificationService.ShowError("Error al Exportar", ex.Message);
         }
+    }
+
+    private static string SanitizeCsvCell(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return "";
+
+        var sanitized = value.Replace("\r", " ").Replace("\n", " ");
+        // Mitigar inyección de fórmulas CSV en Excel/LibreOffice (=, +, -, @, tab)
+        if (sanitized.Length > 0 && (sanitized[0] == '=' || sanitized[0] == '+' || sanitized[0] == '-' || sanitized[0] == '@' || sanitized[0] == '\t'))
+        {
+            sanitized = "'" + sanitized;
+        }
+
+        return $"\"{sanitized.Replace("\"", "\"\"")}\"";
     }
 
     private void CloseAuditLogButton_Click(object sender, RoutedEventArgs e)
@@ -1512,6 +1691,31 @@ public partial class MainWindow : Window
         chkMinimizeToTray.IsChecked = s.MinimizeToTrayOnClose;
         chkAuditLogging.IsChecked = s.AuditLoggingEnabled;
 
+        // Seguridad, IPC e IIS
+        chkAllowIisUsersOnPipe.IsChecked = s.AllowIisUsersOnPipe;
+        txtAdditionalPipeAccounts.Text = s.AdditionalAllowedPipeAccounts is { Count: > 0 }
+            ? string.Join(", ", s.AdditionalAllowedPipeAccounts)
+            : "";
+        chkSingleServerInstance.IsChecked = s.SingleServerInstancePerMachine;
+
+        foreach (System.Windows.Controls.ComboBoxItem item in cmbClipboardClearSeconds.Items)
+        {
+            if (int.TryParse(item.Tag?.ToString(), out var secs) && secs == s.ClipboardClearSeconds)
+            {
+                cmbClipboardClearSeconds.SelectedItem = item;
+                break;
+            }
+        }
+
+        foreach (System.Windows.Controls.ComboBoxItem item in cmbAuditRetentionDays.Items)
+        {
+            if (int.TryParse(item.Tag?.ToString(), out var days) && days == s.AuditRetentionDays)
+            {
+                cmbAuditRetentionDays.SelectedItem = item;
+                break;
+            }
+        }
+
         pnlSettings.Visibility = Visibility.Visible;
     }
 
@@ -1574,6 +1778,32 @@ public partial class MainWindow : Window
         var customBackup = txtCustomBackupDir.Text.Trim();
         var defaultExport = txtDefaultExportDir.Text.Trim();
 
+        int clipboardClearSeconds = 30;
+        if (cmbClipboardClearSeconds.SelectedItem is System.Windows.Controls.ComboBoxItem clipItem &&
+            int.TryParse(clipItem.Tag?.ToString(), out var parsedClipSecs))
+        {
+            clipboardClearSeconds = parsedClipSecs;
+        }
+
+        int auditRetentionDays = 90;
+        if (cmbAuditRetentionDays.SelectedItem is System.Windows.Controls.ComboBoxItem retItem &&
+            int.TryParse(retItem.Tag?.ToString(), out var parsedRetDays))
+        {
+            auditRetentionDays = parsedRetDays;
+        }
+
+        var current = _settingsService.Current;
+        var additionalAccounts = ParseAccountList(txtAdditionalPipeAccounts.Text);
+        var allowIis = chkAllowIisUsersOnPipe.IsChecked == true;
+        var singleInstance = chkSingleServerInstance.IsChecked == true;
+
+        var ipcAclChanged =
+            current.AllowIisUsersOnPipe != allowIis ||
+            current.AuditRetentionDays != auditRetentionDays ||
+            !(current.AdditionalAllowedPipeAccounts ?? []).SequenceEqual(additionalAccounts, StringComparer.OrdinalIgnoreCase);
+
+        var singleInstanceChanged = current.SingleServerInstancePerMachine != singleInstance;
+
         var updated = new AppSettings
         {
             AutoBackupEnabled = chkAutoBackupEnabled.IsChecked == true,
@@ -1582,12 +1812,26 @@ public partial class MainWindow : Window
             CustomBackupDirectory = string.IsNullOrWhiteSpace(customBackup) ? null : customBackup,
             DefaultExportDirectory = string.IsNullOrWhiteSpace(defaultExport) ? null : defaultExport,
             MinimizeToTrayOnClose = chkMinimizeToTray.IsChecked == true,
-                        Language = selectedLang,
-            AuditLoggingEnabled = chkAuditLogging.IsChecked == true
+            Language = selectedLang,
+            AuditLoggingEnabled = chkAuditLogging.IsChecked == true,
+            AllowIisUsersOnPipe = allowIis,
+            AdditionalAllowedPipeAccounts = additionalAccounts,
+            SingleServerInstancePerMachine = singleInstance,
+            AuditRetentionDays = auditRetentionDays,
+            ClipboardClearSeconds = clipboardClearSeconds
         };
 
-                _settingsService.Save(updated);
+        _settingsService.Save(updated);
         LocalizationService.SetLanguage(updated.Language);
+
+        if (ipcAclChanged)
+        {
+            ReloadSecretServer(updated);
+        }
+        else
+        {
+            _secretServer.AuditService.IsEnabled = updated.AuditLoggingEnabled;
+        }
 
         _autoBackupService.Configure(
             updated.CustomBackupDirectory,
@@ -1596,7 +1840,29 @@ public partial class MainWindow : Window
             updated.AutoBackupEnabled);
 
         pnlSettings.Visibility = Visibility.Collapsed;
-        NotificationService.ShowSuccess("Ajustes Guardados", "Preferencias actualizadas correctamente.", 3);
+
+        var savedMsg = ipcAclChanged
+            ? "Preferencias guardadas y servidor IPC recargado con las nuevas ACLs."
+            : "Preferencias actualizadas correctamente.";
+        if (singleInstanceChanged)
+        {
+            savedMsg += "\nEl modo de instancia única aplicará al reiniciar Arca.NET.";
+        }
+
+        NotificationService.ShowSuccess("Ajustes Guardados", savedMsg, 4);
+    }
+
+    private static List<string> ParseAccountList(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return [];
+
+        return raw
+            .Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(a => a.Trim())
+            .Where(a => !string.IsNullOrWhiteSpace(a))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     #endregion
@@ -1686,9 +1952,8 @@ public partial class MainWindow : Window
 
     private void LockButton_Click(object sender, RoutedEventArgs e)
     {
-        _secretServer.Stop();
-        Array.Clear(_derivedKey, 0, _derivedKey.Length);
-
+        // ShowLoginWindow desuscribe OnMainWindowClosing y cierra MainWindow,
+        // ejecutando OnClosed (detiene servidor, limpia colecciones y borra _derivedKey de RAM).
         if (Application.Current is App app)
         {
             app.ShowLoginWindow();

@@ -23,6 +23,13 @@ public sealed class AppSettings
     public bool MinimizeToTrayOnClose { get; set; } = true;
     public bool StartMinimized { get; set; } = false;
     public bool AuditLoggingEnabled { get; set; } = true;
+
+    // Security & IPC Access Control
+    public bool AllowIisUsersOnPipe { get; set; } = true;
+    public List<string> AdditionalAllowedPipeAccounts { get; set; } = new();
+    public bool SingleServerInstancePerMachine { get; set; } = false;
+    public int AuditRetentionDays { get; set; } = 90;
+    public int ClipboardClearSeconds { get; set; } = 30;
 }
 
 public sealed class SettingsService

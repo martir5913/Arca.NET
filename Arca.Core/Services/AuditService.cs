@@ -12,23 +12,28 @@ public sealed class AuditService : IDisposable
     private readonly object _lock = new();
     private readonly Timer _flushTimer;
     private readonly int _maxRecentLogs;
+    private volatile bool _isEnabled = true;
     private bool _disposed;
 
-    public AuditService(string? logDirectory = null, int maxRecentLogs = 1000)
+    public bool IsEnabled
+    {
+        get => _isEnabled;
+        set => _isEnabled = value;
+    }
+
+    public AuditService(string? logDirectory = null, int maxRecentLogs = 1000, int retentionDays = 90)
     {
         _logDirectory = logDirectory ?? GetDefaultLogDirectory();
         _maxRecentLogs = maxRecentLogs;
 
-        // Asegurar que el directorio existe
         if (!Directory.Exists(_logDirectory))
         {
             Directory.CreateDirectory(_logDirectory);
         }
 
-        // Cargar logs recientes del día actual
+        PruneOldLogs(retentionDays);
         LoadTodaysLogs();
 
-        // Timer para flush periódico (cada 5 segundos)
         _flushTimer = new Timer(_ => FlushLogs(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
     }
 
@@ -38,8 +43,12 @@ public sealed class AuditService : IDisposable
         string action,
         string? secretKey,
         bool success,
-        string? errorMessage = null)
+        string? errorMessage = null,
+        string? clientIdentity = null)
     {
+        if (!_isEnabled)
+            return;
+
         var entry = new AuditLogEntry(
             Guid.NewGuid(),
             DateTime.Now,
@@ -48,7 +57,8 @@ public sealed class AuditService : IDisposable
             action,
             secretKey,
             success,
-            errorMessage);
+            errorMessage,
+            clientIdentity);
 
         _pendingLogs.Enqueue(entry);
 
@@ -56,7 +66,6 @@ public sealed class AuditService : IDisposable
         {
             _recentLogs.Add(entry);
 
-            // Mantener solo los logs más recientes en memoria
             while (_recentLogs.Count > _maxRecentLogs)
             {
                 _recentLogs.RemoveAt(0);
@@ -158,7 +167,6 @@ public sealed class AuditService : IDisposable
             var today = DateTime.Now.ToString("yyyy-MM-dd");
             var logFile = Path.Combine(_logDirectory, $"audit-{today}.json");
 
-            // Append logs to file
             using var stream = new FileStream(logFile, FileMode.Append, FileAccess.Write, FileShare.Read);
             using var writer = new StreamWriter(stream);
 
@@ -172,6 +180,26 @@ public sealed class AuditService : IDisposable
         {
             System.Diagnostics.Debug.WriteLine($"[AuditService] Error writing logs: {ex.Message}");
         }
+    }
+
+    private void PruneOldLogs(int retentionDays)
+    {
+        if (retentionDays <= 0)
+            return;
+
+        try
+        {
+            var cutoff = DateTime.Now.Date.AddDays(-retentionDays);
+            foreach (var file in Directory.GetFiles(_logDirectory, "audit-*.json"))
+            {
+                var dateStr = Path.GetFileNameWithoutExtension(file).Replace("audit-", "");
+                if (DateTime.TryParse(dateStr, out var date) && date < cutoff)
+                {
+                    try { File.Delete(file); } catch { }
+                }
+            }
+        }
+        catch { }
     }
 
     private void LoadTodaysLogs()
@@ -277,7 +305,7 @@ public sealed class AuditService : IDisposable
         _disposed = true;
 
         _flushTimer.Dispose();
-        FlushLogs(); // Guardar logs pendientes antes de cerrar
+        FlushLogs();
     }
 }
 

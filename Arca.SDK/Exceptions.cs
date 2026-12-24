@@ -6,6 +6,12 @@ public class ArcaException : Exception
     public ArcaException(string message, Exception innerException) : base(message, innerException) { }
 }
 
+public class ArcaAuthenticationException : ArcaException
+{
+    public ArcaAuthenticationException(string message) : base(message) { }
+    public ArcaAuthenticationException(string message, Exception innerException) : base(message, innerException) { }
+}
+
 public class ArcaSecretNotFoundException : ArcaException
 {
     public string Key { get; }

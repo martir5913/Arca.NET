@@ -12,10 +12,11 @@ public sealed record ApiKeyEntry(
 );
 
 public sealed record ApiKeyPermissions(
-    AccessLevel Level,              // Nivel de acceso: Full, Restricted, ReadOnly
-    List<string> AllowedSecrets,    // Lista de secretos permitidos (si Level = Restricted)
-    List<string> AllowedPrefixes,   // Prefijos permitidos
-    bool CanList                    // Si puede listar secretos disponibles
+    AccessLevel Level,                                // Nivel de acceso: Full, Restricted, ReadOnly
+    List<string> AllowedSecrets,                      // Lista de secretos permitidos (si Level != Full)
+    List<string> AllowedPrefixes,                     // Prefijos de carpetas permitidos
+    bool CanList,                                     // Si puede listar secretos disponibles
+    List<string>? AllowedWindowsUsers = null          // Opcional: identidades Windows/IIS autorizadas (ej. "IIS APPPOOL\\PortalPagos")
 );
 
 public enum AccessLevel

@@ -29,7 +29,7 @@
     <system:String x:Key="Status_SecretSingular">secret</system:String>
     <system:String x:Key="Status_SecretPlural">secrets</system:String>
     <system:String x:Key="Status_VaultActive">Vault active - SDK Server ready</system:String>
-    <system:String x:Key="Status_NoApiKeys">(No API Keys - Open access)</system:String>
+    <system:String x:Key="Status_NoApiKeys">(No API Keys - Create one to authorize apps)</system:String>
 
     <!-- Card Actions -->
     <system:String x:Key="Card_Action_Toggle">Show/Hide value</system:String>
@@ -137,6 +137,13 @@
     <system:String x:Key="Settings_Behavior_Section">🖥️ System Behavior</system:String>
     <system:String x:Key="Settings_MinimizeTray">Minimize to System Tray when closing window</system:String>
     <system:String x:Key="Settings_AuditLog">Enable real-time access audit logging</system:String>
+    <system:String x:Key="Settings_Security_Section">🔐 Security, IPC &amp; IIS (Named Pipes)</system:String>
+    <system:String x:Key="Settings_AllowIisPipe">Allow IIS sites (IIS_IUSRS group) to connect to the Named Pipe</system:String>
+    <system:String x:Key="Settings_AdditionalAccounts_Label">Additional allowed Windows accounts or groups on the pipe (comma-separated):</system:String>
+    <system:String x:Key="Settings_SingleServerInstance">Single server instance per machine (prevents duplicate RDP instances; requires restart)</system:String>
+    <system:String x:Key="Settings_ClipboardClear_Label">Auto-clear clipboard after:</system:String>
+    <system:String x:Key="Settings_AuditRetention_Label">Audit log retention:</system:String>
+    <system:String x:Key="ApiKeys_AllowedWindowsUsers_Label">Restrict to Windows / IIS AppPool accounts (optional, comma-separated):</system:String>
     <system:String x:Key="Btn_Browse">📁 Browse...</system:String>
     <system:String x:Key="Btn_SaveSettings">💾 Save Settings</system:String>
 

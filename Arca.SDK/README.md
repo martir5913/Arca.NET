@@ -189,8 +189,11 @@ Cuando tu aplicativo web corre bajo IIS con un Application Pool dedicado (ej. `I
 ```csharp
 builder.Services.AddArcaClient(options =>
 {
-    options.ApiKey = "arca_tu_api_key";
-    options.TargetUser = "usuario_windows"; // Usuario de Windows donde está abierto Arca Desktop
+    options.ApiKey = builder.Configuration["Arca:ApiKey"]
+                     ?? Environment.GetEnvironmentVariable("ARCA_API_KEY");
+    options.TargetUser = "usuario_windows";    // Usuario de Windows donde corre Arca.NET
+    options.ValidatePipeOwner = true;          // Verifica el SID propietario del pipe (mitiga Pipe Squatting)
+    options.AllowPipeAutoDiscovery = false;    // Recomendado en producción multi-usuario
 });
 ```
 
